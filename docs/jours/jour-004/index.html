@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Day 4 · Gradient boosting | Applied AI Intensive Class</title>
+<meta name="description" content="Start from the average; each new small tree learns what the trees before it still get wrong (the residuals), and only a fraction of its correction is kept (the learning rate). With the squared loss, the residual is the downhill direction of Day 1 and the learning rate is the step.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass+Mono:wght@400;500&family=Overpass:ital,wght@0,200..700;1,300..500&display=swap">
+<link rel="stylesheet" href="../../style.css">
+<style>
+  /* Day 4 only: the trips, the residuals, the previous prediction and the last tree's threshold in the demo. */
+  .dot-trip { fill: var(--texte); stroke: var(--surface); stroke-width: 2; }
+  .residual-line { stroke: var(--secondaire); stroke-width: 1.2; }
+  .previous-prediction { stroke-dasharray: 4 5; }
+  .threshold-line { stroke: var(--marque); stroke-width: 1.2; stroke-dasharray: 3 5; }
+  /* A table of words, not of numbers: left-aligned, allowed to wrap. */
+  table.chiffres.comparison th, table.chiffres.comparison td { text-align: left; white-space: normal; vertical-align: top; }
+  table.chiffres.comparison td { font-family: var(--police-texte); font-size: 0.92rem; }
+</style>
+</head>
+<body>
+<main class="page-jour">
+  <nav class="barre" aria-label="Related pages">
+    <a class="signature" href="https://akrambouznad789-cyber.github.io/"><svg viewBox="0 0 30 10" aria-hidden="true"><circle cx="4" cy="5" r="3.2" fill="currentColor"/><line x1="7.6" y1="5" x2="22.4" y2="5" stroke="currentColor" stroke-width="1.4"/><circle cx="26" cy="5" r="3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>akram bouznad</a>
+    <ul class="liens-haut">
+      <li><a href="../../index.html">← The 140-day route</a></li>
+      <li><a href="https://akrambouznad789-cyber.github.io/roadmap-ia/">Roadmap</a></li>
+    </ul>
+  </nav>
+
+  <header class="entete">
+    <p class="surtitre">Day 4 of 140 · Phase 1: Learning from data</p>
+    <div class="compteur" role="img" aria-label="Day 4 of 140"><span style="width: calc(4 / 140 * 100%)"></span></div>
+    <h1>Gradient boosting</h1>
+    <p class="chapeau">Start from the average; each new small tree learns what the trees before it still get wrong (the residuals), and only a fraction of its correction is kept (the learning rate). With the squared loss, the residual is the downhill direction of Day 1 and the learning rate is the step.</p>
+  </header>
+
+  <section id="notions">
+    <h2><span class="numero">1</span>Notions</h2>
+    <p>The case: six trips, one variable (the distance) and one number to predict (the duration). A forest grows its trees side by side and lets them vote. Boosting grows them one after the other: each new tree only learns what the trees before it still get wrong.</p>
+
+    <h3>Round 0: start from the average</h3>
+    <p>Before any tree, the model predicts the mean duration for every trip: (5 + 10 + 12 + 17 + 20 + 26) ÷ 6 = 15 min. The <em>residual</em> of a trip is what is left to explain: observed − predicted. Trip 1 took 5 min, so its residual is 5 − 15 = −10 min. The mean squared error starts at 47.33 min².</p>
+
+    <h3>Round 1: a small tree learns the residuals</h3>
+    <p>The first tree does not learn the durations: it learns the residuals. Here it is a stump, a tree with a single question. It tries every threshold between two trips, as on Day 3, but it scores a split by the squared error left in its leaves instead of the Gini impurity. The threshold 3.5 km leaves the least (68 min², against 92 for 4.5 km, the next best). Each leaf predicts the mean residual of its trips: (−10 − 5 − 3) ÷ 3 = −6 on the left, (2 + 5 + 11) ÷ 3 = +6 on the right.</p>
+    <p>Then only a fraction of this correction is kept, the learning rate (here 0.1): <code>new prediction = old prediction + 0.1 × leaf</code>. For trip 1: 15 + 0.1 × (−6) = 14.4 min. The whole first round, every column in minutes except the distance:</p>
+    <div class="defilant">
+      <table class="chiffres">
+        <thead><tr><th>Trip</th><th>km</th><th>Duration</th><th>Residual</th><th>Tree 1 leaf</th><th>After tree 1</th><th>New residual</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>1</td><td>5</td><td>−10</td><td>−6</td><td>14.4</td><td>−9.4</td></tr>
+          <tr><td>2</td><td>2</td><td>10</td><td>−5</td><td>−6</td><td>14.4</td><td>−4.4</td></tr>
+          <tr><td>3</td><td>3</td><td>12</td><td>−3</td><td>−6</td><td>14.4</td><td>−2.4</td></tr>
+          <tr><td>4</td><td>4</td><td>17</td><td>2</td><td>+6</td><td>15.6</td><td>1.4</td></tr>
+          <tr><td>5</td><td>5</td><td>20</td><td>5</td><td>+6</td><td>15.6</td><td>4.4</td></tr>
+          <tr><td>6</td><td>6</td><td>26</td><td>11</td><td>+6</td><td>15.6</td><td>10.4</td></tr>
+        </tbody>
+        <tfoot><tr><td>Mean squared error</td><td></td><td></td><td>47.33 min²</td><td></td><td></td><td>40.49 min²</td></tr></tfoot>
+      </table>
+    </div>
+    <p>Round 2 repeats the same recipe on the new residuals, and so on. The model is a sum: the start, plus 0.1 times each tree.</p>
+
+    <figure class="carte">
+      <div class="defilant">
+        <svg class="schema" viewBox="0 0 560 186" role="img" aria-labelledby="sum-title sum-desc">
+          <title id="sum-title">A boosted model is a sum of small trees</title>
+          <desc id="sum-desc">The prediction is the start of 15 minutes, plus 0.1 times tree 1 (distance under 3.5 km: minus 6, otherwise plus 6), plus 0.1 times tree 2, which learns what is left, and so on. For trip 1, after tree 1: 15 + 0.1 × (−6) = 14.4 minutes.</desc>
+          <rect class="boite" x="0" y="40" width="100" height="62" rx="3"/>
+          <text class="svg-texte" x="50" y="64" text-anchor="middle">start</text>
+          <text class="svg-texte-fort" x="50" y="86" text-anchor="middle">15 min</text>
+          <text class="svg-texte-fort" x="132" y="76" text-anchor="middle">+ 0.1 ×</text>
+
+          <rect class="boite-accent" x="165" y="8" width="170" height="126" rx="3"/>
+          <text class="svg-texte" x="250" y="27" text-anchor="middle">tree 1</text>
+          <rect class="boite" x="192" y="38" width="116" height="26" rx="3"/>
+          <text class="svg-texte-fort" x="250" y="55" text-anchor="middle">dist &lt; 3.5 km?</text>
+          <line class="fleche" x1="232" y1="64" x2="210" y2="94"/>
+          <line class="fleche" x1="268" y1="64" x2="290" y2="94"/>
+          <text class="svg-texte" x="214" y="82" text-anchor="end">yes</text>
+          <text class="svg-texte" x="286" y="82">no</text>
+          <rect class="boite" x="182" y="94" width="56" height="28" rx="3"/>
+          <text class="svg-texte-fort" x="210" y="112" text-anchor="middle">−6</text>
+          <rect class="boite" x="262" y="94" width="56" height="28" rx="3"/>
+          <text class="svg-texte-fort" x="290" y="112" text-anchor="middle">+6</text>
+
+          <text class="svg-texte-fort" x="364" y="76" text-anchor="middle">+ 0.1 ×</text>
+          <rect class="boite" x="395" y="40" width="104" height="62" rx="3"/>
+          <text class="svg-texte" x="447" y="64" text-anchor="middle">tree 2</text>
+          <text class="svg-texte" x="447" y="86" text-anchor="middle">what is left</text>
+          <text class="svg-texte-fort" x="530" y="76" text-anchor="middle">+ …</text>
+
+          <text class="svg-texte-fort" x="0" y="172">trip 1 (1 km), after tree 1:  15 + 0.1 × (−6) = 14.4 min</text>
+        </svg>
+      </div>
+      <figcaption>A boosted model is a starting value plus a long sum of small trees, each one scaled by the learning rate. A new trip goes down every tree, and its prediction adds up their leaves.</figcaption>
+    </figure>
+
+    <h3>Why “gradient”: the bridge with Day 1</h3>
+    <p>Take the loss of one trip as ½ × (observed − predicted)². Its slope with respect to the prediction is −(observed − predicted), minus the residual. So the residual points downhill: it is the direction in which gradient descent would move this trip's prediction. Each tree is one step of gradient descent, taken on the six predictions instead of on a parameter <code>w</code>, and the learning rate is the step.</p>
+    <p>Why a tree, then, and not the residuals themselves? A new trip has no residual yet. The tree turns six directions into a rule (distance under 3.5 km?) that also applies to trips it has never seen. With another loss, such as the cross-entropy of Day 2 for late or on time, the slope gives other targets (called pseudo-residuals), and the recipe stays the same.</p>
+
+    <h3>Forest and boosting side by side</h3>
+    <div class="defilant">
+      <table class="chiffres comparison">
+        <thead><tr><th></th><th>Random forest (Day 3)</th><th>Gradient boosting</th></tr></thead>
+        <tbody>
+          <tr><td>Each tree</td><td>deep, down to pure leaves</td><td>small: a stump here, often 8 to 32 leaves</td></tr>
+          <tr><td>Learns</td><td>the target, on a bootstrap sample</td><td>the residuals of all the trees before it</td></tr>
+          <tr><td>Built</td><td>independently, in any order</td><td>one after the other</td></tr>
+          <tr><td>Combined</td><td>vote or average</td><td>sum: start + rate × each tree</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>The learning rate: why keep only a tenth</h3>
+    <p>With a rate of 1.0, the first tree closes the whole gap between its two leaves at once: on these six trips, the mean squared error drops from 47.33 to 11.33 min² in one tree, against 40.49 with 0.1. A small rate needs many more trees. StatQuest's argument for paying that price: many small steps in the right direction give better predictions on new data than a few large ones.</p>
+
+    <h3>The recipe</h3>
+<pre class="pseudo">prediction ← mean(durations), the same for every trip
+repeat T times:
+    residuals  ← durations − prediction
+    tree       ← small tree fit on (distances, residuals)
+    prediction ← prediction + learning_rate × tree(distances)
+
+predict a new trip:
+    mean + learning_rate × (tree_1(trip) + tree_2(trip) + … + tree_T(trip))
+
+Day 1, for comparison:
+    w ← w − step × slope(w)</pre>
+
+    <h3>To watch</h3>
+    <p>StatQuest, <a href="https://www.youtube.com/watch?v=3CC4N4z3GJc&amp;t=180s">Gradient Boost Part 1 (of 4): Regression Main Ideas</a>, from 3:00 to 14:20. What to look for: how the residuals become the target of each new tree, and the line 71.2 + 0.1 × 16.8 = 72.9, where the learning rate scales the first tree.</p>
+  </section>
+
+  <section id="demo">
+    <h2><span class="numero">2</span>Demo</h2>
+    <div class="carte">
+      <div class="commandes" role="group" aria-label="Learning rate">
+        <span class="lecture">Learning rate:</span>
+        <button type="button" class="bouton" data-rate="0.1" aria-pressed="true">0.1 · small</button>
+        <button type="button" class="bouton" data-rate="0.5" aria-pressed="false">0.5</button>
+        <button type="button" class="bouton" data-rate="1" aria-pressed="false">1.0 · no shrinking</button>
+      </div>
+      <div class="commandes">
+        <button type="button" class="bouton" id="one-tree">Add one tree</button>
+        <button type="button" class="bouton" id="ten-trees">Add ten trees</button>
+        <button type="button" class="bouton" id="start-over">Start over</button>
+      </div>
+      <p class="lecture" id="reading" aria-live="polite"></p>
+      <figure class="defilant">
+        <svg id="boosting-chart" class="schema" viewBox="0 0 760 340" role="img" aria-label="Six trips by distance and duration, the boosted model's prediction as a staircase, and the residuals that the next tree will learn"></svg>
+      </figure>
+      <p class="note">The same six made-up trips. Staircase: the prediction now. Dashed staircase: the prediction before the last tree. Vertical lines: the residuals, the target of the next tree.</p>
+    </div>
+  </section>
+
+  <section id="mots">
+    <h2><span class="numero">3</span>What I did, in my words</h2>
+    <p>I worked through gradient boosting on an example of six trips, repeating the rounds with different learning rates to watch the mean squared error change. Overall, I understood the difference with the random forest: a forest uses deep trees that follow their own training data exactly, and averaging these trees reduces the noise of overfitting, whereas gradient boosting starts from the average and moves closer to the true durations thanks to the residuals in the leaves, which keep shrinking. With several learning rates and a large number of trees, you can see the residual error go down.</p>
+    <figure>
+      <img src="prediction_by_number_of_trees_sombre.png" width="916" height="573" alt="Six trips by distance and duration, with the boosted prediction drawn as a staircase after 1, 10 and 50 trees, at a learning rate of 0.1. After 1 tree, two nearly flat steps at 14.4 and 15.6 minutes; after 10 trees, steps between about 11 and 20 minutes; after 50 trees, a staircase that passes almost through every trip, from 5.56 minutes at 1 km to 25.41 minutes at 6 km.">
+      <figcaption>The boosted prediction after 1, 10 and 50 stumps, learning rate 0.1 (six made-up trips).</figcaption>
+    </figure>
+    <p>My notebook: <a href="https://github.com/akrambouznad789-cyber/applied-ai-intensive-class/blob/main/docs/jours/jour-004/jour-004.ipynb">jour-004.ipynb</a>.</p>
+  </section>
+
+  <section id="sources" class="sources">
+    <h2>Sources</h2>
+    <ul class="cartes-sources">
+      <li class="carte-source">
+        <p class="type-source"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>Video · StatQuest (Josh Starmer)</p>
+        <h3>Gradient Boost Part 1 (of 4): Regression Main Ideas</h3>
+        <p class="passage">3:00 → 14:20</p>
+        <a class="bouton-source" href="https://www.youtube.com/watch?v=3CC4N4z3GJc&amp;t=180s">Watch from 3:00 ↗</a>
+      </li>
+    </ul>
+    <p class="attribution">Notions and demo: the AI assistant. Notebook, figure and words: Akram, code written step by step with the AI assistant. English translation of his words: the AI assistant.</p>
+  </section>
+  <footer class="pied">
+    <div class="pied-colonnes">
+      <div><p class="pied-titre">Classes</p><ul><li><a href="https://akrambouznad789-cyber.github.io/applied-ai-intensive-class/">Applied AI</a></li><li><a href="https://akrambouznad789-cyber.github.io/ai-inference-intensive-class/">AI Inference</a></li></ul></div>
+      <div><p class="pied-titre">Path</p><ul><li><a href="https://akrambouznad789-cyber.github.io/">Showcase</a></li><li><a href="https://akrambouznad789-cyber.github.io/roadmap-ia/">Roadmap</a></li></ul></div>
+      <div><p class="pied-titre">Code</p><ul><li><a href="https://github.com/akrambouznad789-cyber">GitHub</a></li></ul></div>
+      <div><p class="pied-titre">Contact</p><ul><li><a href="https://www.linkedin.com/in/akram-bouznad-68aa7b292/">LinkedIn</a></li></ul></div>
+    </div>
+    <svg class="pied-nom" viewBox="0 0 1000 128" role="img" aria-label="Akram Bouznad"><text x="0" y="106" font-size="150" textLength="1000" lengthAdjust="spacingAndGlyphs">akram bouznad</text></svg>
+    <p class="pied-bas"><span>Local models and running things on premise.</span><span>Polytechnique Montréal · CIRANO</span></p>
+  </footer>
+</main>
+
+<script>
+  const SVG = "http://www.w3.org/2000/svg";
+  const DISTANCES = [1, 2, 3, 4, 5, 6];         // km
+  const DURATIONS = [5, 10, 12, 17, 20, 26];    // min
+  const THRESHOLDS = DISTANCES.slice(0, -1).map((distance) => distance + 0.5);   // between two consecutive trips
+  const MAXIMUM_NUMBER_OF_TREES = 200;
+  const PLOT_AREA = { left: 64, right: 736, top: 40, bottom: 290 };
+  const DISTANCE_RANGE = { min: 0, max: 7 };
+  const DURATION_RANGE = { min: 0, max: 30 };
+
+  const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const meanSquaredError = (predictions) => mean(DURATIONS.map((duration, index) => (duration - predictions[index]) ** 2));
+  const formatNumber = (value, decimals) =>
+    value.toLocaleString("en-CA", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const formatSigned = (value) => (value >= 0 ? "+" : "−") + formatNumber(Math.abs(value), 2);
+  const x = (distance) => PLOT_AREA.left + ((distance - DISTANCE_RANGE.min) / (DISTANCE_RANGE.max - DISTANCE_RANGE.min)) * (PLOT_AREA.right - PLOT_AREA.left);
+  const y = (duration) => PLOT_AREA.bottom - ((duration - DURATION_RANGE.min) / (DURATION_RANGE.max - DURATION_RANGE.min)) * (PLOT_AREA.bottom - PLOT_AREA.top);
+
+  // A stump: the threshold that leaves the least squared error, each leaf predicting the mean residual of its trips.
+  function fitStump(residuals) {
+    let best = null;
+    for (const threshold of THRESHOLDS) {
+      const left = residuals.filter((_, index) => DISTANCES[index] < threshold);
+      const right = residuals.filter((_, index) => DISTANCES[index] >= threshold);
+      const leftLeaf = mean(left);
+      const rightLeaf = mean(right);
+      const squaredErrorLeft =
+        left.reduce((sum, residual) => sum + (residual - leftLeaf) ** 2, 0) +
+        right.reduce((sum, residual) => sum + (residual - rightLeaf) ** 2, 0);
+      if (best === null || squaredErrorLeft < best.squaredErrorLeft - 1e-12) best = { threshold, leftLeaf, rightLeaf, squaredErrorLeft };
+    }
+    return best;
+  }
+
+  const stumpPrediction = (stump, distance) => (distance < stump.threshold ? stump.leftLeaf : stump.rightLeaf);
+
+  let learningRate = 0.1;
+  let predictionHistory = [];   // the six predictions after 0, 1, 2, … trees
+  let stumps = [];
+
+  function startOver() {
+    predictionHistory = [DURATIONS.map(() => mean(DURATIONS))];
+    stumps = [];
+  }
+
+  function addTrees(count) {
+    for (let added = 0; added < count && stumps.length < MAXIMUM_NUMBER_OF_TREES; added += 1) {
+      const current = predictionHistory[predictionHistory.length - 1];
+      const residuals = DURATIONS.map((duration, index) => duration - current[index]);
+      const stump = fitStump(residuals);
+      stumps.push(stump);
+      predictionHistory.push(current.map((prediction, index) => prediction + learningRate * stumpPrediction(stump, DISTANCES[index])));
+    }
+    draw();
+  }
+
+  function svgElement(name, attributes, parent) {
+    const node = document.createElementNS(SVG, name);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    if (parent) parent.append(node);
+    return node;
+  }
+
+  function svgText(parent, content, xPosition, yPosition, anchor, cssClass = "svg-texte") {
+    const node = svgElement("text", { x: xPosition, y: yPosition, "text-anchor": anchor, class: cssClass }, parent);
+    node.textContent = content;
+    return node;
+  }
+
+  // The prediction is constant around each trip, since every threshold sits halfway between two trips.
+  function staircasePath(predictions) {
+    let path = `M ${x(DISTANCES[0] - 0.5).toFixed(1)} ${y(predictions[0]).toFixed(1)}`;
+    predictions.forEach((prediction, index) => {
+      if (index > 0) path += ` V ${y(prediction).toFixed(1)}`;
+      path += ` H ${x(DISTANCES[index] + 0.5).toFixed(1)}`;
+    });
+    return path;
+  }
+
+  const chart = document.getElementById("boosting-chart");
+  const reading = document.getElementById("reading");
+
+  function draw() {
+    chart.replaceChildren();
+    svgElement("line", { class: "axe", x1: PLOT_AREA.left, y1: PLOT_AREA.bottom, x2: PLOT_AREA.right, y2: PLOT_AREA.bottom }, chart);
+    svgElement("line", { class: "axe", x1: PLOT_AREA.left, y1: PLOT_AREA.top, x2: PLOT_AREA.left, y2: PLOT_AREA.bottom }, chart);
+    for (const tick of [0, 10, 20, 30]) svgText(chart, String(tick), PLOT_AREA.left - 8, y(tick) + 4, "end");
+    for (const distance of DISTANCES) svgText(chart, String(distance), x(distance), PLOT_AREA.bottom + 18, "middle");
+    svgText(chart, "distance (km)", PLOT_AREA.right, PLOT_AREA.bottom + 38, "end");
+    svgText(chart, "duration (min)", PLOT_AREA.left - 8, PLOT_AREA.top - 18, "start");
+
+    const current = predictionHistory[predictionHistory.length - 1];
+    if (stumps.length > 0) {
+      const lastStump = stumps[stumps.length - 1];
+      svgElement("line", { class: "threshold-line", x1: x(lastStump.threshold), y1: PLOT_AREA.top, x2: x(lastStump.threshold), y2: PLOT_AREA.bottom }, chart);
+      svgText(chart, `last tree: < ${formatNumber(lastStump.threshold, 1)} km?`, x(lastStump.threshold) + 8, PLOT_AREA.top + 4, "start");
+      svgElement("path", { class: "trait-contexte previous-prediction", d: staircasePath(predictionHistory[predictionHistory.length - 2]) }, chart);
+    }
+    DISTANCES.forEach((distance, index) => {
+      svgElement("line", { class: "residual-line", x1: x(distance), y1: y(current[index]), x2: x(distance), y2: y(DURATIONS[index]) }, chart);
+    });
+    svgElement("path", { class: "trait-accent", d: staircasePath(current) }, chart);
+    DISTANCES.forEach((distance, index) => {
+      svgElement("circle", { class: "dot-trip", cx: x(distance), cy: y(DURATIONS[index]), r: 6 }, chart);
+    });
+
+    const error = meanSquaredError(current);
+    const errorText = `mean squared error <strong>${formatNumber(error, 2)} min²</strong>`;
+    if (stumps.length === 0) {
+      reading.innerHTML = `<strong>0 trees</strong> · every trip predicted at the mean, 15.00 min · ${errorText}`;
+      return;
+    }
+    const lastStump = stumps[stumps.length - 1];
+    const treeWord = stumps.length === 1 ? "tree" : "trees";
+    const fittedNote = error < 0.005 ? " · the six trips are fitted exactly, which says nothing yet about new trips (Day 5)" : "";
+    const capNote = stumps.length === MAXIMUM_NUMBER_OF_TREES ? ` · the demo stops at ${MAXIMUM_NUMBER_OF_TREES} trees` : "";
+    reading.innerHTML =
+      `<strong>${stumps.length} ${treeWord}</strong> · last tree: distance &lt; ${formatNumber(lastStump.threshold, 1)} km? → ` +
+      `${formatSigned(lastStump.leftLeaf)} or ${formatSigned(lastStump.rightLeaf)} min, × ${formatNumber(learningRate, 1)} · ${errorText}${fittedNote}${capNote}`;
+  }
+
+  for (const button of document.querySelectorAll("[data-rate]")) {
+    button.addEventListener("click", () => {
+      learningRate = Number(button.dataset.rate);
+      for (const other of document.querySelectorAll("[data-rate]")) other.setAttribute("aria-pressed", String(other === button));
+      startOver();
+      addTrees(1);
+    });
+  }
+  document.getElementById("one-tree").addEventListener("click", () => addTrees(1));
+  document.getElementById("ten-trees").addEventListener("click", () => addTrees(10));
+  document.getElementById("start-over").addEventListener("click", () => { startOver(); draw(); });
+
+  startOver();
+  addTrees(1);  // the demo opens on the first tree, as in the table above
+</script>
+</body>
+</html>
