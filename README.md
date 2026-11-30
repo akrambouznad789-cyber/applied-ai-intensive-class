@@ -4,7 +4,7 @@ A 140-day intensive class in applied AI: from data up to an open language model 
 
 **Site: https://akrambouznad789-cyber.github.io/applied-ai-intensive-class/**
 
-**Progress: 4 days published out of 140.**
+**Progress: 5 days published out of 140.**
 
 Sister class: the [AI Inference Intensive Class](https://github.com/akrambouznad789-cyber/ai-inference-intensive-class), run in parallel, on the same day number. Both classes start from the [home page of the path](https://akrambouznad789-cyber.github.io/roadmap-ia/).
 
@@ -43,4 +43,4 @@ Each day follows the same order:
 
 Raw data is not versioned, only small results. Each source is credited on the page of its day.
 
-Layout and demos: the AI assistant. Notebooks, figures and words: Akram; the English translation of his words: the AI assistant.
+Layout, demos and notebook code: the AI assistant. Notebook runs, figures and words: Akram; the English translation of his words: the AI assistant.

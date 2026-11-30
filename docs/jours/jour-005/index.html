@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Day 5 · Overfitting, bias and variance, regularization | Applied AI Intensive Class</title>
+<meta name="description" content="A model too rigid misses the pattern on every sample (bias); a model too flexible learns the noise of its own training trips (variance). Only the error on trips it has never seen tells them apart, and ridge regularization trades a little bias for much less variance.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass+Mono:wght@400;500&family=Overpass:ital,wght@0,200..700;1,300..500&display=swap">
+<link rel="stylesheet" href="../../style.css">
+<style>
+  /* Day 5 only: the true pattern, the other days' curves and the training trips in the demo. */
+  .true-pattern { fill: none; stroke: var(--secondaire); stroke-width: 1.2; stroke-dasharray: 4 5; }
+  .other-day { fill: none; stroke: var(--neutre); stroke-width: 1.4; }
+  .dot-trip { fill: var(--texte); stroke: var(--surface); stroke-width: 2; }
+  .sweet-spot { stroke: var(--filet-fort); stroke-width: 1; stroke-dasharray: 3 5; }
+  /* A table of words, not of numbers: left-aligned, allowed to wrap. */
+  table.chiffres.comparison th, table.chiffres.comparison td { text-align: left; white-space: normal; vertical-align: top; }
+  table.chiffres.comparison td { font-family: var(--police-texte); font-size: 0.92rem; }
+</style>
+</head>
+<body>
+<main class="page-jour">
+  <nav class="barre" aria-label="Related pages">
+    <a class="signature" href="https://akrambouznad789-cyber.github.io/"><svg viewBox="0 0 30 10" aria-hidden="true"><circle cx="4" cy="5" r="3.2" fill="currentColor"/><line x1="7.6" y1="5" x2="22.4" y2="5" stroke="currentColor" stroke-width="1.4"/><circle cx="26" cy="5" r="3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>akram bouznad</a>
+    <ul class="liens-haut">
+      <li><a href="../../index.html">← The 140-day route</a></li>
+      <li><a href="https://akrambouznad789-cyber.github.io/roadmap-ia/">Roadmap</a></li>
+    </ul>
+  </nav>
+
+  <header class="entete">
+    <p class="surtitre">Day 5 of 140 · Phase 1: Learning from data</p>
+    <div class="compteur" role="img" aria-label="Day 5 of 140"><span style="width: calc(5 / 140 * 100%)"></span></div>
+    <h1>Overfitting, bias and variance, regularization</h1>
+    <p class="chapeau">A model too rigid misses the pattern on every sample (bias); a model too flexible learns the noise of its own training trips (variance). Only the error on trips it has never seen tells them apart, and ridge regularization trades a little bias for much less variance.</p>
+  </header>
+
+  <section id="notions">
+    <h2><span class="numero">1</span>Notions</h2>
+    <p>Day 4 ended with a boosted model that passed almost exactly through its six trips. That says nothing yet about the next trip. The case today: ten trips by distance. Short trips crawl through downtown lights, long ones reach the highway, so each extra kilometre costs a little less. The pattern behind the trips is made up for the demo: duration = 3 + 8 × distance − 0.5 × distance² minutes, plus about 2 minutes of traffic noise that changes every day.</p>
+
+    <h3>Two errors, not one</h3>
+    <p>The <em>training error</em> is measured on the trips the model learned from. The <em>validation error</em> is measured on trips held aside, which the model never saw while it was fitted. In service, every trip is a new one: only the second error estimates what the model will do there. Day 6 adds the test set and how to cut the data without leakage.</p>
+
+    <h3>Bias and variance</h3>
+    <p>Fit three curves to the same ten trips: a straight line, a degree-3 polynomial and a degree-9 polynomial (ten coefficients for ten trips, so it can pass through all of them). Then imagine the same ten trips measured on another day, with fresh traffic noise, and fit again.</p>
+    <div class="defilant">
+      <table class="chiffres comparison">
+        <thead><tr><th></th><th>Too rigid: straight line</th><th>About right: degree 3</th><th>Too flexible: degree 9</th></tr></thead>
+        <tbody>
+          <tr><td>Training error</td><td>high: it cannot bend</td><td>low</td><td>zero: it passes through every trip</td></tr>
+          <tr><td>Error on new trips</td><td>high</td><td>lowest of the three</td><td>high: it wiggles between the trips</td></tr>
+          <tr><td>Fitted again on another day</td><td>almost the same line</td><td>a similar curve</td><td>a very different curve</td></tr>
+          <tr><td>Main problem</td><td>bias</td><td>a balance of both</td><td>variance</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><em>Bias</em> is the error a model keeps whatever the sample, because its shape cannot follow the pattern: a straight line cannot bend, so every day it misses the short and long trips the same way. <em>Variance</em> is how much the fitted model changes when the training sample changes: a flexible model follows each trip's noise, so another day gives another curve. Adding flexibility trades the first for the second. The training error always falls; the validation error falls, then rises again.</p>
+
+    <figure class="carte">
+      <div class="defilant">
+        <svg class="schema" viewBox="0 0 600 240" role="img" aria-labelledby="u-title u-desc">
+          <title id="u-title">Training and validation error as the model gets more flexible</title>
+          <desc id="u-desc">A sketch, not a measurement. Along the horizontal axis the model gets more flexible. The training error keeps falling towards zero. The validation error stays above it: it first falls, reaches a lowest point, then rises again. Left of that point the model is too rigid (bias); right of it, too flexible (variance).</desc>
+          <line class="axe" x1="60" y1="200" x2="500" y2="200"/>
+          <line class="axe" x1="60" y1="40" x2="60" y2="200"/>
+          <text class="svg-texte" x="54" y="50" text-anchor="end">error</text>
+          <text class="svg-texte" x="500" y="222" text-anchor="end">more flexible: degree, tree depth, number of trees →</text>
+          <text class="svg-texte" x="70" y="22">← too rigid: bias</text>
+          <text class="svg-texte" x="495" y="22" text-anchor="end">too flexible: variance →</text>
+          <path class="trait-contexte" d="M 70 75 C 170 135, 290 172, 495 188"/>
+          <path class="trait-accent" d="M 70 60 C 150 112, 210 128, 265 128 C 320 128, 410 100, 495 45"/>
+          <line class="sweet-spot" x1="265" y1="128" x2="265" y2="200"/>
+          <text class="svg-texte-fort" x="265" y="108" text-anchor="middle">lowest validation error</text>
+          <text class="svg-texte-fort" x="506" y="49">validation</text>
+          <text class="svg-texte" x="506" y="192">training</text>
+        </svg>
+      </div>
+      <figcaption>A sketch of the usual shape. When the training error keeps falling while the validation error rises, the model has started to learn the noise of its own trips: that is overfitting.</figcaption>
+    </figure>
+
+    <h3>Regularization: ridge</h3>
+    <p>Least squares picks the line with the smallest sum of squared residuals. Ridge adds a price on steepness, set by a dial λ (lambda): it picks the line with the smallest sum of squared residuals + λ × slope². With several coefficients, the price is λ times the sum of their squares; the intercept is never penalized.</p>
+    <p>Two training trips: 2 km in 10 min and 4 km in 16 min. With λ = 1:</p>
+    <div class="defilant">
+      <table class="chiffres">
+        <thead><tr><th>Line</th><th>At 2 km</th><th>At 4 km</th><th>Squared residuals</th><th>λ × slope²</th><th>Ridge cost</th></tr></thead>
+        <tbody>
+          <tr><td>Least squares: 4 + 3 × km</td><td>10</td><td>16</td><td>0² + 0² = 0</td><td>1 × 3² = 9</td><td>9</td></tr>
+          <tr><td>Ridge: 7 + 2 × km</td><td>11</td><td>15</td><td>1² + 1² = 2</td><td>1 × 2² = 4</td><td>6</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Ridge picks the flatter line: it is 1 minute off on each of its two trips, but less steep. With λ = 1, no other line costs less than 6. Why flatter means less variance: say trip 2 took 18 min instead of 16 that day, 2 minutes of traffic noise. The least-squares slope jumps from 3 to 4 min per km; the ridge slope only moves from 2 to 2.67. Ridge reacts less to the noise of its training trips. It pays a little bias for less variance.</p>
+    <p>λ is a dial. At λ = 0, ridge gives back least squares. A very large λ flattens the line towards the mean duration: all bias, no variance. The right λ is the one with the lowest validation error; the video picks it by cross-validation.</p>
+
+    <h3>The same dial on Days 3 and 4</h3>
+    <p>A deep tree has high variance; the forest of Day 3 lowers it by averaging many different trees. In the boosting of Day 4, every tree adds flexibility; the small learning rate and the number of trees are its regularization, chosen on the validation error like λ.</p>
+
+    <h3>The recipe</h3>
+<pre class="pseudo">for each setting (degree, λ, number of trees, …):
+    fit the model on the training trips
+    training_error   ← mean squared error, training trips
+    validation_error ← mean squared error, held-out trips
+keep the setting with the lowest validation_error
+
+training falls, validation rises  →  overfitting (variance):
+                                     less flexible, or a larger λ
+both high and close               →  underfitting (bias):
+                                     more flexible
+
+ridge: minimize Σ (observed − predicted)² + λ × Σ coefficient²</pre>
+
+    <h3>To watch</h3>
+    <p>StatQuest, <a href="https://www.youtube.com/watch?v=EuBBz3bI-aA&amp;t=60s">Machine Learning Fundamentals: Bias and Variance</a>, from 1:00 to 6:00. What to look for: the straight line against the squiggly line, and which one wins on the training set and which one on the testing set.</p>
+    <p>StatQuest, <a href="https://www.youtube.com/watch?v=Q81RR3yKn30&amp;t=120s">Regularization Part 1: Ridge (L2) Regression</a>, from 2:00 to 10:10. What to look for: the line 0.3² + 0.1² + 1 × 0.8² = 0.74, the ridge cost of the flatter line, and why a smaller slope makes the prediction less sensitive to the input.</p>
+  </section>
+
+  <section id="demo">
+    <h2><span class="numero">2</span>Demo</h2>
+    <div class="carte">
+      <div class="commandes" role="group" aria-label="Model">
+        <span class="lecture">Model:</span>
+        <button type="button" class="bouton" data-degree="1" data-ridge="0" aria-pressed="false">Straight line</button>
+        <button type="button" class="bouton" data-degree="3" data-ridge="0" aria-pressed="false">Degree 3</button>
+        <button type="button" class="bouton" data-degree="9" data-ridge="0" aria-pressed="true">Degree 9</button>
+        <button type="button" class="bouton" data-degree="9" data-ridge="1" aria-pressed="false">Degree 9 + ridge</button>
+      </div>
+      <div class="commandes">
+        <button type="button" class="bouton" id="another-day">Another day: new noise on the same 10 trips</button>
+      </div>
+      <p class="lecture" id="reading" aria-live="polite"></p>
+      <figure class="defilant">
+        <svg id="variance-chart" class="schema" viewBox="0 0 760 360" role="img" aria-label="Ten trips by distance and duration, the true pattern as a dashed curve, the chosen model fitted on today's trips, and the same model fitted on earlier days in grey"></svg>
+      </figure>
+      <p class="note">Simulated trips. Dots: today's ten trips. Dashed curve: the true pattern. Salmon: the model fitted on today's trips. Grey: the same model fitted on earlier days. Grey curves that spread apart show variance; grey curves that agree but miss the dashed one show bias. The ridge penalty strength is fixed for the demo.</p>
+    </div>
+  </section>
+
+  <section id="mots">
+    <h2><span class="numero">3</span>What I did, in my words</h2>
+    <p>I learned to tell the training error from the validation error, and what each one says about bias and variance, by comparing curves of different degrees. The degree-1 line has a high bias and a low variance, while the degree-9 curve overfits: its training error is zero, but it copies the noise of the training data, so on new trips, as in service, its validation error is huge. Besides the number of coefficients and the amount of training data, there is another lever: how strongly the coefficients can react. That is regularization: ridge adds λ to the cost formula, and the higher λ goes, the lower the slope, so the polynomial curve becomes flatter. I also compared this with gradient boosting and its trees, which was informative.</p>
+    <figure>
+      <img src="error_by_degree_sombre.png" width="974" height="565" alt="Mean squared error by polynomial degree, from 1 to 9, on ten simulated training trips. The training error falls from 10.18 min² at degree 1 to 0.00 at degree 9. The validation error, on 200 new trips, falls from 10.20 to its lowest, 4.83 min² at degree 2, stays between 5.6 and 10.1 up to degree 8, then jumps to 51.45 at degree 9. A dotted line marks the noise alone, 4 min².">
+      <figcaption>Training and validation error by polynomial degree (ten simulated training trips, 200 new trips).</figcaption>
+    </figure>
+    <p>The notebook: <a href="https://github.com/akrambouznad789-cyber/applied-ai-intensive-class/blob/main/docs/jours/jour-005/jour-005.ipynb">jour-005.ipynb</a>.</p>
+  </section>
+
+  <section id="sources" class="sources">
+    <h2>Sources</h2>
+    <ul class="cartes-sources">
+      <li class="carte-source">
+        <p class="type-source"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>Video · StatQuest (Josh Starmer)</p>
+        <h3>Machine Learning Fundamentals: Bias and Variance</h3>
+        <p class="passage">1:00 → 6:00</p>
+        <a class="bouton-source" href="https://www.youtube.com/watch?v=EuBBz3bI-aA&amp;t=60s">Watch from 1:00 ↗</a>
+      </li>
+      <li class="carte-source">
+        <p class="type-source"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>Video · StatQuest (Josh Starmer)</p>
+        <h3>Regularization Part 1: Ridge (L2) Regression</h3>
+        <p class="passage">2:00 → 10:10</p>
+        <a class="bouton-source" href="https://www.youtube.com/watch?v=Q81RR3yKn30&amp;t=120s">Watch from 2:00 ↗</a>
+      </li>
+    </ul>
+    <p class="attribution">Notions, demo and notebook: the AI assistant. Notebook run and words: Akram. English translation of his words: the AI assistant.</p>
+  </section>
+  <footer class="pied">
+    <div class="pied-colonnes">
+      <div><p class="pied-titre">Classes</p><ul><li><a href="https://akrambouznad789-cyber.github.io/applied-ai-intensive-class/">Applied AI</a></li><li><a href="https://akrambouznad789-cyber.github.io/ai-inference-intensive-class/">AI Inference</a></li></ul></div>
+      <div><p class="pied-titre">Path</p><ul><li><a href="https://akrambouznad789-cyber.github.io/">Showcase</a></li><li><a href="https://akrambouznad789-cyber.github.io/roadmap-ia/">Roadmap</a></li></ul></div>
+      <div><p class="pied-titre">Code</p><ul><li><a href="https://github.com/akrambouznad789-cyber">GitHub</a></li></ul></div>
+      <div><p class="pied-titre">Contact</p><ul><li><a href="https://www.linkedin.com/in/akram-bouznad-68aa7b292/">LinkedIn</a></li></ul></div>
+    </div>
+    <svg class="pied-nom" viewBox="0 0 1000 128" role="img" aria-label="Akram Bouznad"><text x="0" y="106" font-size="150" textLength="1000" lengthAdjust="spacingAndGlyphs">akram bouznad</text></svg>
+    <p class="pied-bas"><span>Local models and running things on premise.</span><span>Polytechnique Montréal · CIRANO</span></p>
+  </footer>
+</main>
+
+<script>
+  const SVG = "http://www.w3.org/2000/svg";
+  const NUMBER_OF_TRIPS = 10;
+  const TRIP_DISTANCES = Array.from({ length: NUMBER_OF_TRIPS }, (_, index) => 0.5 + (7.5 * index) / (NUMBER_OF_TRIPS - 1));   // km, the same every day
+  const NOISE_STANDARD_DEVIATION = 2;            // min
+  const NUMBER_OF_NEW_TRIPS = 200;               // held-out trips, never used to fit
+  const RIDGE_STRENGTH = 0.1;                    // λ, on distances rescaled to −1 … 1
+  const MAXIMUM_NUMBER_OF_DAYS_SHOWN = 8;
+  const PLOT_AREA = { left: 64, right: 736, top: 30, bottom: 300 };
+  const DISTANCE_RANGE = { min: 0, max: 8.5 };
+  const DURATION_RANGE = { min: 0, max: 45 };
+
+  const truePattern = (distance) => 3 + 8 * distance - 0.5 * distance ** 2;   // min, made up for the demo
+
+  // A small seeded generator, so the page opens on the same days every time.
+  function seededRandom(seed) {
+    let state = seed >>> 0;
+    return () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+      mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+      return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const random = seededRandom(5);
+  const gaussianNoise = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random()) * NOISE_STANDARD_DEVIATION;
+
+  const NEW_TRIP_DISTANCES = Array.from({ length: NUMBER_OF_NEW_TRIPS }, () => 0.5 + 7.5 * random());
+  const NEW_TRIP_DURATIONS = NEW_TRIP_DISTANCES.map((distance) => truePattern(distance) + gaussianNoise());
+  const drawOneDay = () => TRIP_DISTANCES.map((distance) => truePattern(distance) + gaussianNoise());
+
+  const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const meanSquaredError = (observed, predicted) => mean(observed.map((value, index) => (value - predicted[index]) ** 2));
+  const formatNumber = (value, decimals) =>
+    value.toLocaleString("en-CA", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+
+  // Solves A b = c by Gaussian elimination with partial pivoting (A is small: at most 9 × 9).
+  function solveLinearSystem(matrix, rightHandSide) {
+    const size = rightHandSide.length;
+    const rows = matrix.map((row, index) => [...row, rightHandSide[index]]);
+    for (let column = 0; column < size; column += 1) {
+      let pivot = column;
+      for (let row = column + 1; row < size; row += 1) if (Math.abs(rows[row][column]) > Math.abs(rows[pivot][column])) pivot = row;
+      [rows[column], rows[pivot]] = [rows[pivot], rows[column]];
+      for (let row = column + 1; row < size; row += 1) {
+        const factor = rows[row][column] / rows[column][column];
+        for (let entry = column; entry <= size; entry += 1) rows[row][entry] -= factor * rows[column][entry];
+      }
+    }
+    const solution = new Array(size).fill(0);
+    for (let row = size - 1; row >= 0; row -= 1) {
+      let remainder = rows[row][size];
+      for (let entry = row + 1; entry < size; entry += 1) remainder -= rows[row][entry] * solution[entry];
+      solution[row] = remainder / rows[row][row];
+    }
+    return solution;
+  }
+
+  // Polynomial in the rescaled distance u = (distance − 4.25) / 3.75, which runs from −1 to 1 over the trips.
+  // Features u, u², …, u^degree are centred, so the intercept is the mean duration and is never penalized.
+  // Ridge adds λ on the diagonal: (XᵀX + λI) b = Xᵀy.
+  const rescale = (distance) => (distance - 4.25) / 3.75;
+  const powers = (distance, degree) => Array.from({ length: degree }, (_, index) => rescale(distance) ** (index + 1));
+
+  function fitPolynomial(durations, degree, ridgeStrength) {
+    const features = TRIP_DISTANCES.map((distance) => powers(distance, degree));
+    const featureMeans = Array.from({ length: degree }, (_, column) => mean(features.map((row) => row[column])));
+    const durationMean = mean(durations);
+    const centred = features.map((row) => row.map((value, column) => value - featureMeans[column]));
+    const normalMatrix = Array.from({ length: degree }, (_, i) =>
+      Array.from({ length: degree }, (_, j) => centred.reduce((sum, row) => sum + row[i] * row[j], 0) + (i === j ? ridgeStrength : 0)));
+    const normalRightHandSide = Array.from({ length: degree }, (_, i) =>
+      centred.reduce((sum, row, index) => sum + row[i] * (durations[index] - durationMean), 0));
+    const coefficients = solveLinearSystem(normalMatrix, normalRightHandSide);
+    return (distance) => durationMean + powers(distance, degree).reduce((sum, value, column) => sum + coefficients[column] * (value - featureMeans[column]), 0);
+  }
+
+  const x = (distance) => PLOT_AREA.left + ((distance - DISTANCE_RANGE.min) / (DISTANCE_RANGE.max - DISTANCE_RANGE.min)) * (PLOT_AREA.right - PLOT_AREA.left);
+  const y = (duration) => PLOT_AREA.bottom - ((duration - DURATION_RANGE.min) / (DURATION_RANGE.max - DURATION_RANGE.min)) * (PLOT_AREA.bottom - PLOT_AREA.top);
+
+  function curvePath(predict) {
+    const points = [];
+    for (let step = 0; step <= 300; step += 1) {
+      const distance = TRIP_DISTANCES[0] + (step / 300) * (TRIP_DISTANCES[NUMBER_OF_TRIPS - 1] - TRIP_DISTANCES[0]);
+      points.push(`${x(distance).toFixed(1)} ${y(predict(distance)).toFixed(1)}`);
+    }
+    return "M " + points.join(" L ");
+  }
+
+  function svgElement(name, attributes, parent) {
+    const node = document.createElementNS(SVG, name);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    if (parent) parent.append(node);
+    return node;
+  }
+
+  function svgText(parent, content, xPosition, yPosition, anchor, cssClass = "svg-texte") {
+    const node = svgElement("text", { x: xPosition, y: yPosition, "text-anchor": anchor, class: cssClass }, parent);
+    node.textContent = content;
+    return node;
+  }
+
+  const chart = document.getElementById("variance-chart");
+  const reading = document.getElementById("reading");
+  let degree = 9;
+  let ridgeStrength = 0;
+  let days = [];   // each day: the ten durations, same distances, fresh noise
+
+  function draw() {
+    chart.replaceChildren();
+    const clip = svgElement("clipPath", { id: "plot-clip" }, svgElement("defs", {}, chart));
+    svgElement("rect", { x: PLOT_AREA.left, y: PLOT_AREA.top, width: PLOT_AREA.right - PLOT_AREA.left, height: PLOT_AREA.bottom - PLOT_AREA.top }, clip);
+
+    svgElement("line", { class: "axe", x1: PLOT_AREA.left, y1: PLOT_AREA.bottom, x2: PLOT_AREA.right, y2: PLOT_AREA.bottom }, chart);
+    svgElement("line", { class: "axe", x1: PLOT_AREA.left, y1: PLOT_AREA.top, x2: PLOT_AREA.left, y2: PLOT_AREA.bottom }, chart);
+    for (const tick of [0, 10, 20, 30, 40]) svgText(chart, String(tick), PLOT_AREA.left - 8, y(tick) + 4, "end");
+    for (const tick of [0, 2, 4, 6, 8]) svgText(chart, String(tick), x(tick), PLOT_AREA.bottom + 18, "middle");
+    svgText(chart, "distance (km)", PLOT_AREA.right, PLOT_AREA.bottom + 38, "end");
+    svgText(chart, "duration (min)", PLOT_AREA.left - 8, PLOT_AREA.top - 12, "start");
+
+    const plot = svgElement("g", { "clip-path": "url(#plot-clip)" }, chart);
+    const models = days.map((durations) => fitPolynomial(durations, degree, ridgeStrength));
+    const earlierDays = models.slice(0, -1).slice(-MAXIMUM_NUMBER_OF_DAYS_SHOWN);
+    for (const model of earlierDays) svgElement("path", { class: "other-day", d: curvePath(model) }, plot);
+    svgElement("path", { class: "true-pattern", d: curvePath(truePattern) }, plot);
+    const today = days[days.length - 1];
+    const todaysModel = models[models.length - 1];
+    svgElement("path", { class: "trait-accent", d: curvePath(todaysModel) }, plot);
+    TRIP_DISTANCES.forEach((distance, index) => svgElement("circle", { class: "dot-trip", cx: x(distance), cy: y(today[index]), r: 5.5 }, chart));
+
+    const trainingErrors = models.map((model, dayIndex) => meanSquaredError(days[dayIndex], TRIP_DISTANCES.map(model)));
+    const newTripErrors = models.map((model) => meanSquaredError(NEW_TRIP_DURATIONS, NEW_TRIP_DISTANCES.map(model)));
+    const modelName = degree === 1 ? "straight line" : `degree ${degree}${ridgeStrength > 0 ? " + ridge" : ""}`;
+    reading.innerHTML =
+      `<strong>${modelName}</strong> · today: training error <strong>${formatNumber(trainingErrors[trainingErrors.length - 1], 2)} min²</strong>, ` +
+      `error on ${NUMBER_OF_NEW_TRIPS} new trips <strong>${formatNumber(newTripErrors[newTripErrors.length - 1], 2)} min²</strong> · ` +
+      `mean over ${days.length} days: training ${formatNumber(mean(trainingErrors), 2)} min², new trips ${formatNumber(mean(newTripErrors), 2)} min²`;
+  }
+
+  for (const button of document.querySelectorAll("[data-degree]")) {
+    button.addEventListener("click", () => {
+      degree = Number(button.dataset.degree);
+      ridgeStrength = button.dataset.ridge === "1" ? RIDGE_STRENGTH : 0;
+      for (const other of document.querySelectorAll("[data-degree]")) other.setAttribute("aria-pressed", String(other === button));
+      draw();
+    });
+  }
+  document.getElementById("another-day").addEventListener("click", () => { days.push(drawOneDay()); draw(); });
+
+  for (let day = 0; day < 6; day += 1) days.push(drawOneDay());   // the page opens with six days already drawn
+  draw();
+</script>
+</body>
+</html>
