@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Day 7 · Without labels: K-means and PCA | Applied AI Intensive Class</title>
+<meta name="description" content="With no answer column, two tools still find structure. K-means repeats three gestures until nothing moves: k centres, each station to its closest centre, each centre to the middle of its stations. PCA finds the axes along which the stations spread the most.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass+Mono:wght@400;500&family=Overpass:ital,wght@0,200..700;1,300..500&display=swap">
+<link rel="stylesheet" href="../../style.css">
+<style>
+  /* Day 7 only: one colour per group (the series order), the centres, their trails and the PCA axes. */
+  .group-0 { fill: var(--marque); }
+  .group-1 { fill: var(--serie-2); }
+  .group-2 { fill: var(--serie-3); }
+  .station { stroke: var(--surface); stroke-width: 2; }
+  .changed-ring { fill: none; stroke: var(--texte); stroke-width: 1.2; }
+  .centre { stroke: var(--texte); stroke-width: 1.5; }
+  .link-0, .link-1, .link-2 { stroke-width: 1; stroke-dasharray: 2 3; fill: none; }
+  .link-0, .trail-0 { stroke: var(--marque); }
+  .link-1, .trail-1 { stroke: var(--serie-2); }
+  .link-2, .trail-2 { stroke: var(--serie-3); }
+  .trail-0, .trail-1, .trail-2 { stroke-width: 1.5; fill: none; }
+  .start-mark { fill: none; stroke-width: 1.5; }
+  .bar-context { fill: var(--neutre); }
+  .bar-accent { fill: var(--marque); }
+  .axis-pc2 { stroke: var(--secondaire); stroke-width: 1.2; stroke-dasharray: 4 4; }
+  .projection { stroke: var(--secondaire); stroke-width: 1; stroke-dasharray: 2 3; }
+  /* A table of words, not of numbers: left-aligned, allowed to wrap. */
+  table.chiffres.comparison th, table.chiffres.comparison td { text-align: left; white-space: normal; vertical-align: top; }
+  table.chiffres.comparison td { font-family: var(--police-texte); font-size: 0.92rem; }
+  table.chiffres.comparison code { white-space: nowrap; }
+</style>
+</head>
+<body>
+<main class="page-jour">
+  <nav class="barre" aria-label="Related pages">
+    <a class="signature" href="https://akrambouznad789-cyber.github.io/"><svg viewBox="0 0 30 10" aria-hidden="true"><circle cx="4" cy="5" r="3.2" fill="currentColor"/><line x1="7.6" y1="5" x2="22.4" y2="5" stroke="currentColor" stroke-width="1.4"/><circle cx="26" cy="5" r="3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>akram bouznad</a>
+    <ul class="liens-haut">
+      <li><a href="../../index.html">← The 140-day route</a></li>
+      <li><a href="https://akrambouznad789-cyber.github.io/roadmap-ia/">Roadmap</a></li>
+    </ul>
+  </nav>
+
+  <header class="entete">
+    <p class="surtitre">Day 7 of 140 · Phase 1: Learning from data</p>
+    <div class="compteur" role="img" aria-label="Day 7 of 140"><span style="width: calc(7 / 140 * 100%)"></span></div>
+    <h1>Without labels: K-means and PCA</h1>
+    <p class="chapeau">With no answer column, two tools still find structure. K-means repeats three gestures until nothing moves: k centres, each station to its closest centre, each centre to the middle of its stations. PCA finds the axes along which the stations spread the most.</p>
+  </header>
+
+  <section id="notions">
+    <h2><span class="numero">1</span>Notions</h2>
+    <p>From Day 1 to Day 6, every row came with its answer: a duration, late or not, a count. The loss compared the prediction to that answer. Today the rows have none: stations and their departures, and nobody says which ones are residential. There is no answer to predict, only a structure to find.</p>
+
+    <h3>K-means: three gestures, repeated</h3>
+    <p>Six BIXI stations along a bike path, at 0, 2, 4, 9, 10 and 11 km. Two rebalancing trucks, A and B (k = 2). Each truck serves the stations closest to it and parks at their middle. Where should the trucks go?</p>
+    <ol>
+      <li>Put k centres somewhere: here, on two stations picked at random (2 and 4 km).</li>
+      <li>Each station joins its closest centre.</li>
+      <li>Each centre moves to the middle (the mean) of its stations.</li>
+    </ol>
+    <p>Repeat gestures 2 and 3 until no station changes group.</p>
+
+    <figure class="carte">
+      <div class="defilant">
+        <svg class="schema" viewBox="0 0 680 320" role="img" aria-labelledby="line-title line-desc">
+          <title id="line-title">Two rounds of K-means on six stations along a line</title>
+          <desc id="line-desc">Start: truck A on the station at 2 km, truck B on the station at 4 km; A serves 0 and 2, B serves 4, 9, 10 and 11; sum of squared distances 114. Round 1: A moves to 1 km, B to 8.5 km; the station at 4 km is now 3 km from A and 4.5 km from B, so it joins A; sum 19.75. Round 2: A moves to 2 km, B to 10 km; no station changes group, the loop stops; sum 10.</desc>
+          <text class="svg-texte" x="670" y="16" text-anchor="end">sum of squared distances</text>
+
+          <text class="svg-texte-fort" x="80" y="40">start: A and B on two stations picked at random</text>
+          <line class="axe" x1="80" y1="84" x2="560" y2="84"/>
+          <circle class="station group-0" cx="80" cy="84" r="7"/>
+          <circle class="station group-0" cx="160" cy="84" r="7"/>
+          <circle class="station group-1" cx="240" cy="84" r="7"/>
+          <circle class="station group-1" cx="440" cy="84" r="7"/>
+          <circle class="station group-1" cx="480" cy="84" r="7"/>
+          <circle class="station group-1" cx="520" cy="84" r="7"/>
+          <path class="centre group-0" d="M 160 74 l -7 -12 h 14 z"/>
+          <text class="svg-texte-fort" x="160" y="56" text-anchor="middle">A</text>
+          <path class="centre group-1" d="M 240 74 l -7 -12 h 14 z"/>
+          <text class="svg-texte-fort" x="240" y="56" text-anchor="middle">B</text>
+          <text class="svg-texte-fort" x="670" y="88" text-anchor="end">114 km²</text>
+
+          <text class="svg-texte-fort" x="80" y="136">round 1: each truck to the middle of its stations</text>
+          <line class="axe" x1="80" y1="180" x2="560" y2="180"/>
+          <circle class="station group-0" cx="80" cy="180" r="7"/>
+          <circle class="station group-0" cx="160" cy="180" r="7"/>
+          <circle class="station group-0" cx="240" cy="180" r="7"/>
+          <circle class="changed-ring" cx="240" cy="180" r="11"/>
+          <circle class="station group-1" cx="440" cy="180" r="7"/>
+          <circle class="station group-1" cx="480" cy="180" r="7"/>
+          <circle class="station group-1" cx="520" cy="180" r="7"/>
+          <path class="centre group-0" d="M 120 170 l -7 -12 h 14 z"/>
+          <text class="svg-texte-fort" x="120" y="152" text-anchor="middle">A</text>
+          <path class="centre group-1" d="M 420 170 l -7 -12 h 14 z"/>
+          <text class="svg-texte-fort" x="420" y="152" text-anchor="middle">B</text>
+          <text class="svg-texte" x="240" y="206" text-anchor="middle">4 km: 3 from A, 4.5 from B → joins A</text>
+          <text class="svg-texte-fort" x="670" y="184" text-anchor="end">19.75 km²</text>
+
+          <text class="svg-texte-fort" x="80" y="232">round 2: again; no station changes group, stop</text>
+          <line class="axe" x1="80" y1="276" x2="560" y2="276"/>
+          <circle class="station group-0" cx="80" cy="276" r="7"/>
+          <circle class="station group-0" cx="160" cy="276" r="7"/>
+          <circle class="station group-0" cx="240" cy="276" r="7"/>
+          <circle class="station group-1" cx="440" cy="276" r="7"/>
+          <circle class="station group-1" cx="480" cy="276" r="7"/>
+          <circle class="station group-1" cx="520" cy="276" r="7"/>
+          <path class="centre group-0" d="M 160 266 l -7 -12 h 14 z"/>
+          <text class="svg-texte-fort" x="160" y="248" text-anchor="middle">A</text>
+          <path class="centre group-1" d="M 480 266 l -7 -12 h 14 z"/>
+          <text class="svg-texte-fort" x="480" y="248" text-anchor="middle">B</text>
+          <text class="svg-texte-fort" x="670" y="280" text-anchor="end">10 km²</text>
+
+          <text class="svg-texte" x="80" y="304" text-anchor="middle">0</text>
+          <text class="svg-texte" x="160" y="304" text-anchor="middle">2</text>
+          <text class="svg-texte" x="240" y="304" text-anchor="middle">4</text>
+          <text class="svg-texte" x="320" y="304" text-anchor="middle">6</text>
+          <text class="svg-texte" x="400" y="304" text-anchor="middle">8</text>
+          <text class="svg-texte" x="480" y="304" text-anchor="middle">10</text>
+          <text class="svg-texte" x="560" y="304" text-anchor="middle">12 km</text>
+        </svg>
+      </div>
+      <figcaption>Six stations along a bike path, two trucks. Triangle: a truck; dot: a station, in the colour of its truck; ring: the station that changed group.</figcaption>
+    </figure>
+
+    <div class="defilant">
+      <table class="chiffres">
+        <thead><tr><th>Round · gesture</th><th>A at (km)</th><th>B at (km)</th><th>A serves</th><th>B serves</th><th>Sum (km²)</th></tr></thead>
+        <tbody>
+          <tr><td>start · closest truck</td><td>2</td><td>4</td><td>0, 2</td><td>4, 9, 10, 11</td><td>114</td></tr>
+          <tr><td>1 · to the middle</td><td>1</td><td>8.5</td><td>0, 2</td><td>4, 9, 10, 11</td><td>31</td></tr>
+          <tr><td>1 · closest truck</td><td>1</td><td>8.5</td><td>0, 2, 4</td><td>9, 10, 11</td><td>19.75</td></tr>
+          <tr><td>2 · to the middle</td><td>2</td><td>10</td><td>0, 2, 4</td><td>9, 10, 11</td><td>10</td></tr>
+          <tr><td>2 · closest truck</td><td>2</td><td>10</td><td>0, 2, 4</td><td>9, 10, 11</td><td>10</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>In round 2, no station changes truck: the loop stops. The score of a grouping is the sum of the squared distances from each station to its centre. Each gesture can only lower it: a station changes group only for a closer centre, and the mean is the point with the smallest sum of squared distances to its stations. The sum falls from 114 to 31, 19.75 and 10, so the loop must stop. No gradient here: as with a tree split on Day 3, each gesture is computed exactly.</p>
+
+    <h3>What K-means needs from you</h3>
+    <div class="defilant">
+      <table class="chiffres comparison">
+        <thead><tr><th>You choose</th><th>What goes wrong</th><th>What to do</th></tr></thead>
+        <tbody>
+          <tr><td>k, the number of groups</td><td>the sum always falls when k grows: with 6 trucks for 6 stations, it is 0</td><td>plot the sum against k and take the bend (the elbow), or the k the service needs (the number of trucks)</td></tr>
+          <tr><td>the start</td><td>two centres that start in the same neighbourhood can stop at a worse grouping</td><td>run from several starts and keep the lowest sum (<code>n_init</code> in scikit-learn)</td></tr>
+          <tr><td>the columns</td><td>a distance adds the columns: one in trips (tens) and one in km (units), the trips decide alone</td><td>scale the columns first</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>PCA: the axes where the data spreads</h3>
+    <p>Five stations, two columns that move together: a busy station sees many departures in the morning and many arrivals in the evening. First, centre each column (subtract its mean, 50 here). The spread is the sum of the squared distances to that mean: 2,600 along each column, 5,200 in all. Now turn the axes. Along the diagonal, the five stations spread 5,000; across it, only 200. That diagonal is the first principal component, PC1; PC2 is perpendicular to it.</p>
+
+    <figure class="carte">
+      <div class="defilant">
+        <svg class="schema" viewBox="0 0 640 310" role="img" aria-labelledby="pca-title pca-desc">
+          <title id="pca-title">Five stations, their two principal components and the share of the spread each axis carries</title>
+          <desc id="pca-desc">Left: five stations by morning departures and evening arrivals, A at 20 and 30, B at 30 and 20, C at 50 and 50, D at 70 and 80, E at 80 and 70. PC1 runs along the diagonal through their mean; PC2 crosses it at a right angle. A and B project onto the same point of PC1, D and E onto another. Right: each original column carries 50% of the spread, PC1 carries 96%, PC2 4%.</desc>
+          <line class="axe" x1="60" y1="270" x2="280" y2="270"/>
+          <line class="axe" x1="60" y1="50" x2="60" y2="270"/>
+          <text class="svg-texte" x="60" y="286" text-anchor="middle">0</text>
+          <text class="svg-texte" x="170" y="286" text-anchor="middle">50</text>
+          <text class="svg-texte" x="280" y="286" text-anchor="middle">100</text>
+          <text class="svg-texte" x="52" y="274" text-anchor="end">0</text>
+          <text class="svg-texte" x="52" y="164" text-anchor="end">50</text>
+          <text class="svg-texte" x="52" y="54" text-anchor="end">100</text>
+          <text class="svg-texte" x="280" y="304" text-anchor="end">morning departures</text>
+          <text class="svg-texte" x="60" y="36">evening arrivals</text>
+
+          <line class="trait-accent" x1="82" y1="248" x2="269" y2="61"/>
+          <text class="svg-texte-fort" x="262" y="52">PC1</text>
+          <line class="axis-pc2" x1="126" y1="116" x2="214" y2="204"/>
+          <text class="svg-texte" x="122" y="112" text-anchor="end">PC2</text>
+
+          <line class="projection" x1="104" y1="204" x2="115" y2="215"/>
+          <line class="projection" x1="126" y1="226" x2="115" y2="215"/>
+          <line class="projection" x1="214" y1="94" x2="225" y2="105"/>
+          <line class="projection" x1="236" y1="116" x2="225" y2="105"/>
+          <circle class="point-contexte" cx="104" cy="204" r="6"/>
+          <circle class="point-contexte" cx="126" cy="226" r="6"/>
+          <circle class="point-contexte" cx="170" cy="160" r="6"/>
+          <circle class="point-contexte" cx="214" cy="94" r="6"/>
+          <circle class="point-contexte" cx="236" cy="116" r="6"/>
+          <text class="svg-texte-fort" x="96" y="200" text-anchor="end">A</text>
+          <text class="svg-texte-fort" x="134" y="240">B</text>
+          <text class="svg-texte-fort" x="184" y="164">C</text>
+          <text class="svg-texte-fort" x="206" y="90" text-anchor="end">D</text>
+          <text class="svg-texte-fort" x="244" y="122">E</text>
+
+          <text class="svg-texte-fort" x="330" y="60">share of the spread (5,200)</text>
+          <text class="svg-texte" x="330" y="92">morning departures, a column</text>
+          <rect class="bar-context" x="330" y="98" width="130" height="10"/>
+          <text class="svg-texte" x="468" y="107">50%</text>
+          <text class="svg-texte" x="330" y="132">evening arrivals, a column</text>
+          <rect class="bar-context" x="330" y="138" width="130" height="10"/>
+          <text class="svg-texte" x="468" y="147">50%</text>
+          <text class="svg-texte-fort" x="330" y="182">PC1: busier or quieter</text>
+          <rect class="bar-accent" x="330" y="188" width="250" height="10"/>
+          <text class="svg-texte-fort" x="588" y="197">96%</text>
+          <text class="svg-texte" x="330" y="222">PC2: more departures or more arrivals</text>
+          <rect class="bar-context" x="330" y="228" width="10" height="10"/>
+          <text class="svg-texte" x="348" y="237">4%</text>
+        </svg>
+      </div>
+      <figcaption>Five stations (simulated). Dotted: each station's projection onto PC1. A and B land on the same point, D and E on another: along PC1, only C sits at the mean.</figcaption>
+    </figure>
+
+    <div class="defilant">
+      <table class="chiffres">
+        <thead><tr><th>Station</th><th>Morning departures</th><th>Evening arrivals</th><th>On PC1</th><th>On PC2</th></tr></thead>
+        <tbody>
+          <tr><td>A</td><td>20</td><td>30</td><td>−35.4</td><td>−7.1</td></tr>
+          <tr><td>B</td><td>30</td><td>20</td><td>−35.4</td><td>7.1</td></tr>
+          <tr><td>C</td><td>50</td><td>50</td><td>0</td><td>0</td></tr>
+          <tr><td>D</td><td>70</td><td>80</td><td>35.4</td><td>−7.1</td></tr>
+          <tr><td>E</td><td>80</td><td>70</td><td>35.4</td><td>7.1</td></tr>
+        </tbody>
+        <tfoot>
+          <tr><td>Sum of squares (about the mean)</td><td>2,600</td><td>2,600</td><td>5,000</td><td>200</td></tr>
+          <tr><td>Share of the spread</td><td>50%</td><td>50%</td><td>96%</td><td>4%</td></tr>
+        </tfoot>
+      </table>
+    </div>
+    <p>How PC1 is found: turn a line about the mean and look at the stations' shadows on it, their projections. PC1 is the angle where the shadows spread the most.</p>
+    <div class="defilant">
+      <table class="chiffres">
+        <thead><tr><th>Angle of the line</th><th>Shadow of a station (centred columns)</th><th>Spread of the shadows</th></tr></thead>
+        <tbody>
+          <tr><td>0°</td><td>1 × morning</td><td>2,600</td></tr>
+          <tr><td>22.5°</td><td>0.92 × morning + 0.38 × evening</td><td>4,297</td></tr>
+          <tr><td>45°</td><td>0.71 × morning + 0.71 × evening</td><td>5,000: the largest, PC1</td></tr>
+          <tr><td>67.5°</td><td>0.38 × morning + 0.92 × evening</td><td>4,297</td></tr>
+          <tr><td>90°</td><td>1 × evening</td><td>2,600</td></tr>
+          <tr><td>135°</td><td>0.71 × morning − 0.71 × evening</td><td>200: perpendicular, PC2</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>PC1 is a recipe: 0.71 × morning + 0.71 × evening, both centred (StatQuest calls these numbers the loading scores). A station's value on PC1 is its shadow: E, centred at (30, 20), sits at 0.71 × 30 + 0.71 × 20 ≈ 35.4. Kept alone, it describes each station with one number and keeps 96% of the spread. With 24 hourly counts per station instead of 2, PCA finds the few axes that keep most of the spread: a map of the stations in two dimensions, or fewer columns to give K-means. As for K-means, columns in different units must be scaled first, or the largest unit takes PC1.</p>
+
+    <h3>The recipes</h3>
+<pre class="pseudo">K-means (k groups, no answer column)
+centres ← k rows picked at random                      # gesture 1
+repeat:
+    for each row: group ← its closest centre           # gesture 2
+    for each group: centre ← mean of its rows          # gesture 3
+until no row changes group
+score ← sum of squared distances, each row to its centre
+run from several starts; keep the lowest score
+
+PCA
+centre each column (subtract its mean); scale it if the units differ
+PC1 ← the direction along which the projected rows spread the most
+PC2 ← the direction of most spread, perpendicular to PC1; and so on
+share of PCk ← its sum of squares ÷ the total sum of squares
+keep the first axes, the ones that carry most of the spread</pre>
+
+    <h3>To watch</h3>
+    <p>StatQuest, <a href="https://www.youtube.com/watch?v=4b5d3muPQmA&amp;t=60s">K-means clustering</a>, from 1:00 to 6:10. What to look for: the loop on points along a line, then how the total variation within the clusters compares several starts, and how the elbow plot picks k.</p>
+    <p>StatQuest, <a href="https://www.youtube.com/watch?v=FgakZw6K1QQ&amp;t=240s">Principal Component Analysis (PCA), Step-by-Step</a>, from 4:00 to 13:50, then from 15:50 to 17:00. What to look for: the data centred first, PC1 as the line that makes the sum of squared distances of the projected points largest, the loading scores as a recipe, PC2 perpendicular; then the variation of each component as a share of the total.</p>
+  </section>
+
+  <section id="demo">
+    <h2><span class="numero">2</span>Demo</h2>
+    <div class="carte">
+      <div class="commandes" role="group" aria-label="K-means loop">
+        <button type="button" class="bouton" id="next-gesture">Next gesture</button>
+        <button type="button" class="bouton" id="run-to-end">Run to the end</button>
+        <button type="button" class="bouton" id="new-start">New start</button>
+      </div>
+      <p class="lecture" id="reading" aria-live="polite"></p>
+      <figure class="defilant">
+        <svg id="kmeans-chart" class="schema" viewBox="0 0 600 430" role="img" aria-label="Twelve stations by morning and evening departures, three centres, the station-to-centre links and each centre's trail"></svg>
+      </figure>
+      <p class="note">Twelve simulated stations, each placed by its departures per day from 7 to 9 a.m. and from 4 to 6 p.m. Diamond: a centre, with its trail since the start (hollow diamond). Dot: a station, in the colour of its centre; dashed line: the distance that enters the sum; ring: a station that just changed group.</p>
+    </div>
+  </section>
+
+  <section id="mots">
+    <h2><span class="numero">3</span>What I did, in my words</h2>
+    <p>I ran two algorithms on the departure flows of bike stations, some of which have the profile of busy metro stations. With K-means, three groups stand out, and the method has levers to watch. The goal is really to minimise the sum of squared distances, and its curve even looks like a Pareto curve. With PCA, I better understood the shadow method (each station projected onto a rotating axis) and how to use two variables; the pseudo-code showed me what it is for, and so did the graph. I wonder what it would look like in three dimensions.</p>
+    <figure>
+      <img src="centres_by_round_sombre.png" width="708" height="703" alt="Twelve simulated stations, morning departures from 7 to 9 a.m. against evening departures from 4 to 6 p.m. Four residential stations lie at the bottom right, four office stations on the left, four busy hubs at the top right. The three centres start on three office stations: one stays among them, one goes down to the residential stations, one climbs to the hubs.">
+      <figcaption>K-means written by hand on twelve simulated stations, coloured by the group found. The three centres start on three office stations; in three rounds they separate and end in the middle of the residential stations, the office stations and the hubs, the three kinds the loop never saw. The sum of squared distances falls from 31,731 to 1,541 trips².</figcaption>
+    </figure>
+    <p>The notebook: <a href="https://github.com/akrambouznad789-cyber/applied-ai-intensive-class/blob/main/docs/jours/jour-007/jour-007.ipynb">jour-007.ipynb</a>.</p>
+  </section>
+
+  <section id="sources" class="sources">
+    <h2>Sources</h2>
+    <ul class="cartes-sources">
+      <li class="carte-source">
+        <p class="type-source"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>Video · StatQuest (Josh Starmer)</p>
+        <h3>StatQuest: K-means clustering</h3>
+        <p class="passage">1:00 → 6:10</p>
+        <a class="bouton-source" href="https://www.youtube.com/watch?v=4b5d3muPQmA&amp;t=60s">Watch from 1:00 ↗</a>
+      </li>
+      <li class="carte-source">
+        <p class="type-source"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>Video · StatQuest (Josh Starmer)</p>
+        <h3>StatQuest: Principal Component Analysis (PCA), Step-by-Step</h3>
+        <p class="passage">4:00 → 13:50 · 15:50 → 17:00</p>
+        <a class="bouton-source" href="https://www.youtube.com/watch?v=FgakZw6K1QQ&amp;t=240s">Watch from 4:00 ↗</a>
+      </li>
+    </ul>
+    <p class="attribution">Notions, demo and notebook: the AI assistant. Notebook run and words: Akram. English translation of his words: the AI assistant.</p>
+  </section>
+  <footer class="pied">
+    <div class="pied-colonnes">
+      <div><p class="pied-titre">Classes</p><ul><li><a href="https://akrambouznad789-cyber.github.io/applied-ai-intensive-class/">Applied AI</a></li><li><a href="https://akrambouznad789-cyber.github.io/ai-inference-intensive-class/">AI Inference</a></li></ul></div>
+      <div><p class="pied-titre">Path</p><ul><li><a href="https://akrambouznad789-cyber.github.io/">Showcase</a></li><li><a href="https://akrambouznad789-cyber.github.io/roadmap-ia/">Roadmap</a></li></ul></div>
+      <div><p class="pied-titre">Code</p><ul><li><a href="https://github.com/akrambouznad789-cyber">GitHub</a></li></ul></div>
+      <div><p class="pied-titre">Contact</p><ul><li><a href="https://www.linkedin.com/in/akram-bouznad-68aa7b292/">LinkedIn</a></li></ul></div>
+    </div>
+    <svg class="pied-nom" viewBox="0 0 1000 128" role="img" aria-label="Akram Bouznad"><text x="0" y="106" font-size="150" textLength="1000" lengthAdjust="spacingAndGlyphs">akram bouznad</text></svg>
+    <p class="pied-bas"><span>Local models and running things on premise.</span><span>Polytechnique Montréal · CIRANO</span></p>
+  </footer>
+</main>
+
+<script>
+  const SVG = "http://www.w3.org/2000/svg";
+  // Departures per day, 7 to 9 a.m. and 4 to 6 p.m. (simulated): four residential, four office, four busy hubs.
+  const STATIONS = [
+    [52, 14], [60, 22], [44, 20], [66, 10],
+    [14, 50], [22, 62], [10, 58], [26, 46],
+    [70, 68], [80, 76], [64, 80], [86, 62],
+  ];
+  const NUMBER_OF_CENTRES = 3;
+  const OPENING_START = [0, 8, 9];   // one centre among the residential stations, two among the hubs
+  const PLOT_AREA = { left: 70, top: 30, size: 350 };
+  const AXIS_MAXIMUM = 100;
+
+  const squaredDistance = (first, second) => (first[0] - second[0]) ** 2 + (first[1] - second[1]) ** 2;
+  const formatNumber = (value) => Math.round(value).toLocaleString("en-CA");
+  const x = (departures) => PLOT_AREA.left + (departures / AXIS_MAXIMUM) * PLOT_AREA.size;
+  const y = (departures) => PLOT_AREA.top + PLOT_AREA.size - (departures / AXIS_MAXIMUM) * PLOT_AREA.size;
+
+  // Gesture 2: each station joins the closest centre.
+  const closestCentreOfEachStation = (centres) => STATIONS.map((station) => {
+    let closest = 0;
+    centres.forEach((centre, index) => { if (squaredDistance(station, centre) < squaredDistance(station, centres[closest])) closest = index; });
+    return closest;
+  });
+
+  // Gesture 3: each centre moves to the mean of its stations (a centre left without stations stays where it is).
+  const meanOfEachGroup = (centres, groups) => centres.map((centre, index) => {
+    const members = STATIONS.filter((_, stationIndex) => groups[stationIndex] === index);
+    if (members.length === 0) return centre;
+    return [0, 1].map((axis) => members.reduce((sum, member) => sum + member[axis], 0) / members.length);
+  });
+
+  const sumOfSquaredDistances = (centres, groups) => STATIONS.reduce((sum, station, index) => sum + squaredDistance(station, centres[groups[index]]), 0);
+
+  let state;
+  function startFrom(stationIndices, howPicked) {
+    const centres = stationIndices.map((index) => [...STATIONS[index]]);
+    state = { centres, trails: centres.map((centre) => [centre]), groups: null, changed: [], round: 0, nextGesture: "assign", done: false,
+              message: `Start · three stations ${howPicked} become the centres · next: each station joins its closest centre` };
+  }
+
+  function nextGesture() {
+    if (state.done) return;
+    if (state.nextGesture === "assign") {
+      const newGroups = closestCentreOfEachStation(state.centres);
+      const changed = STATIONS.map((_, index) => index).filter((index) => state.groups === null || newGroups[index] !== state.groups[index]);
+      if (state.groups !== null && changed.length === 0) {
+        state.done = true;
+        state.changed = [];
+        state.message = `Round ${state.round + 1} · no station changed group: the loop stops · sum of squared distances <strong>${formatNumber(sumOfSquaredDistances(state.centres, state.groups))} trips²</strong>`;
+        return;
+      }
+      state.round += 1;
+      state.groups = newGroups;
+      state.changed = state.round === 1 ? [] : changed;
+      state.nextGesture = "move";
+      state.message = `Round ${state.round} · each station joins its closest centre · stations that changed group: <strong>${state.round === 1 ? "all 12 placed" : changed.length}</strong> · sum of squared distances <strong>${formatNumber(sumOfSquaredDistances(state.centres, state.groups))} trips²</strong>`;
+    } else {
+      state.centres = meanOfEachGroup(state.centres, state.groups);
+      state.centres.forEach((centre, index) => state.trails[index].push(centre));
+      state.changed = [];
+      state.nextGesture = "assign";
+      state.message = `Round ${state.round} · each centre moves to the middle of its stations · sum of squared distances <strong>${formatNumber(sumOfSquaredDistances(state.centres, state.groups))} trips²</strong>`;
+    }
+  }
+
+  function svgElement(name, attributes, parent) {
+    const node = document.createElementNS(SVG, name);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    parent.append(node);
+    return node;
+  }
+
+  function svgText(parent, content, xPosition, yPosition, anchor, cssClass = "svg-texte") {
+    svgElement("text", { x: xPosition, y: yPosition, "text-anchor": anchor, class: cssClass }, parent).textContent = content;
+  }
+
+  const diamond = (centre, halfSize) => `M ${x(centre[0])} ${y(centre[1]) - halfSize} l ${halfSize} ${halfSize} l ${-halfSize} ${halfSize} l ${-halfSize} ${-halfSize} z`;
+
+  const chart = document.getElementById("kmeans-chart");
+  const reading = document.getElementById("reading");
+  const nextButton = document.getElementById("next-gesture");
+  const runButton = document.getElementById("run-to-end");
+
+  function draw() {
+    chart.replaceChildren();
+    const bottom = PLOT_AREA.top + PLOT_AREA.size;
+    svgElement("line", { class: "axe", x1: PLOT_AREA.left, y1: bottom, x2: PLOT_AREA.left + PLOT_AREA.size, y2: bottom }, chart);
+    svgElement("line", { class: "axe", x1: PLOT_AREA.left, y1: PLOT_AREA.top, x2: PLOT_AREA.left, y2: bottom }, chart);
+    for (const tick of [0, 25, 50, 75, 100]) {
+      svgText(chart, String(tick), x(tick), bottom + 18, "middle");
+      svgText(chart, String(tick), PLOT_AREA.left - 8, y(tick) + 4, "end");
+    }
+    svgText(chart, "departures, 7 to 9 a.m.", PLOT_AREA.left + PLOT_AREA.size, bottom + 40, "end");
+    svgText(chart, "departures, 4 to 6 p.m.", PLOT_AREA.left - 8, PLOT_AREA.top - 14, "start");
+
+    if (state.groups !== null) {
+      STATIONS.forEach((station, index) => {
+        const centre = state.centres[state.groups[index]];
+        svgElement("line", { class: `link-${state.groups[index]}`, x1: x(station[0]), y1: y(station[1]), x2: x(centre[0]), y2: y(centre[1]) }, chart);
+      });
+    }
+    STATIONS.forEach((station, index) => {
+      const colour = state.groups === null ? "point-contexte" : `station group-${state.groups[index]}`;
+      svgElement("circle", { class: colour, cx: x(station[0]), cy: y(station[1]), r: 7 }, chart);
+      if (state.changed.includes(index)) svgElement("circle", { class: "changed-ring", cx: x(station[0]), cy: y(station[1]), r: 11 }, chart);
+    });
+    state.trails.forEach((trail, index) => {
+      svgElement("polyline", { class: `trail-${index}`, points: trail.map((point) => `${x(point[0])},${y(point[1])}`).join(" ") }, chart);
+      svgElement("path", { class: `start-mark trail-${index}`, d: diamond(trail[0], 13) }, chart);
+    });
+    state.centres.forEach((centre, index) => svgElement("path", { class: `centre group-${index}`, d: diamond(centre, 9) }, chart));
+
+    const legendX = PLOT_AREA.left + PLOT_AREA.size + 30;
+    svgText(chart, "centres now", legendX, PLOT_AREA.top + 10, "start", "svg-texte-fort");
+    state.centres.forEach((centre, index) => {
+      const rowY = PLOT_AREA.top + 40 + index * 26;
+      svgElement("path", { class: `centre group-${index}`, d: `M ${legendX + 6} ${rowY - 13} l 7 7 l -7 7 l -7 -7 z` }, chart);
+      svgText(chart, `${formatNumber(centre[0])}, ${formatNumber(centre[1])}`, legendX + 22, rowY - 2, "start");
+    });
+    svgText(chart, `round ${state.round}`, legendX, PLOT_AREA.top + 130, "start");
+
+    reading.innerHTML = state.message;
+    nextButton.disabled = state.done;
+    runButton.disabled = state.done;
+  }
+
+  function drawRandomStart() {
+    const indices = STATIONS.map((_, index) => index);
+    for (let index = indices.length - 1; index > 0; index -= 1) {
+      const other = Math.floor(Math.random() * (index + 1));
+      [indices[index], indices[other]] = [indices[other], indices[index]];
+    }
+    return indices.slice(0, NUMBER_OF_CENTRES);
+  }
+
+  nextButton.addEventListener("click", () => { nextGesture(); draw(); });
+  runButton.addEventListener("click", () => { for (let step = 0; step < 50 && !state.done; step += 1) nextGesture(); draw(); });
+  document.getElementById("new-start").addEventListener("click", () => { startFrom(drawRandomStart(), "picked at random"); draw(); });
+
+  startFrom(OPENING_START, "chosen for the opening");
+  draw();
+</script>
+</body>
+</html>
