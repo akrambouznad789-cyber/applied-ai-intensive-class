@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Day 8 · Project: forecasting a bike counter at 6 a.m., validated in time | Applied AI Intensive Class</title>
+<meta name="description" content="The phase 1 project, on real counts: every morning at 6 a.m., forecast how many bikes will pass the Berri / BanQ counter in Montréal that day. The model may only use what is known at 6 a.m., and its validation must imitate service: trained on the past, scored on the days after.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass+Mono:wght@400;500&family=Overpass:ital,wght@0,200..700;1,300..500&display=swap">
+<link rel="stylesheet" href="../../style.css">
+<style>
+  /* Day 8 only: the demo's daily bars, the forecast day, the window a column reads, the 6 a.m. line; tables of words. */
+  .bar-day { fill: var(--neutre); }
+  .bar-target { fill: none; stroke: var(--marque); stroke-width: 1.5; }
+  .window-known { fill: var(--secondaire); }
+  .window-leak { fill: var(--marque); }
+  .six-am { stroke: var(--texte); stroke-width: 1; stroke-dasharray: 3 3; }
+  table.chiffres.comparison th, table.chiffres.comparison td { text-align: left; white-space: normal; vertical-align: top; }
+  table.chiffres.comparison td { font-family: var(--police-texte); font-size: 0.92rem; }
+  table.chiffres.comparison code { white-space: nowrap; }
+</style>
+</head>
+<body>
+<main class="page-jour">
+  <nav class="barre" aria-label="Related pages">
+    <a class="signature" href="https://akrambouznad789-cyber.github.io/"><svg viewBox="0 0 30 10" aria-hidden="true"><circle cx="4" cy="5" r="3.2" fill="currentColor"/><line x1="7.6" y1="5" x2="22.4" y2="5" stroke="currentColor" stroke-width="1.4"/><circle cx="26" cy="5" r="3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>akram bouznad</a>
+    <ul class="liens-haut">
+      <li><a href="../../index.html">← The 140-day route</a></li>
+      <li><a href="https://akrambouznad789-cyber.github.io/roadmap-ia/">Roadmap</a></li>
+    </ul>
+  </nav>
+
+  <header class="entete">
+    <p class="surtitre">Day 8 of 140 · Phase 1: Learning from data</p>
+    <div class="compteur" role="img" aria-label="Day 8 of 140"><span style="width: calc(8 / 140 * 100%)"></span></div>
+    <h1>Project: forecasting a bike counter at 6 a.m., validated in time</h1>
+    <p class="chapeau">The phase 1 project, on real counts: every morning at 6 a.m., forecast how many bikes will pass the Berri / BanQ counter in Montréal that day. The model may only use what is known at 6 a.m., and its validation must imitate service: trained on the past, scored on the days after.</p>
+  </header>
+
+  <section id="notions">
+    <h2><span class="numero">1</span>Notions</h2>
+    <p>The data are the City of Montréal's permanent bike counters, one row per counter per 15 minutes. For the Berri / BanQ counter, 2022 and 2023 give 70,072 rows, added up into 730 days with none missing. The count is about 30 times higher in summer than in winter: 6,058 passages per day in July 2023, 432 in January.</p>
+
+    <h3>Nine candidate columns, known at 6 a.m. or not</h3>
+    <p>Each column is a clue for the day being forecast. A column is allowed only if everything it reads has ended by 6 a.m. that day; the demo below draws each column's window.</p>
+    <div class="defilant">
+      <table class="chiffres comparison">
+        <thead><tr><th>Column</th><th>Known at 6 a.m.</th><th>What it reads, for the day being forecast</th></tr></thead>
+        <tbody>
+          <tr><td><code>day_of_week</code>, <code>day_of_year</code></td><td>yes</td><td>the calendar</td></tr>
+          <tr><td><code>count_yesterday</code></td><td>yes</td><td>yesterday, ended at midnight</td></tr>
+          <tr><td><code>count_same_day_last_week</code></td><td>yes</td><td>seven days ago</td></tr>
+          <tr><td><code>mean_previous_7_days</code></td><td>yes</td><td>the seven days before</td></tr>
+          <tr><td><code>count_tomorrow</code></td><td>no</td><td>tomorrow</td></tr>
+          <tr><td><code>mean_7_days_centred</code></td><td>no</td><td>the day itself and the three days after</td></tr>
+          <tr><td><code>month_total</code></td><td>no</td><td>the day itself and the rest of the month</td></tr>
+          <tr><td><code>morning_count_until_9am</code></td><td>no</td><td>known at 9 a.m.: the three hours after 6 a.m. are missing</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Cuts in time</h3>
+    <div class="defilant">
+      <table class="chiffres">
+        <thead><tr><th>Block</th><th>From</th><th>To</th><th>Days</th><th>Mean passages per day</th></tr></thead>
+        <tbody>
+          <tr><td>training</td><td>2022-01-08</td><td>2023-06-30</td><td>539</td><td>2,734</td></tr>
+          <tr><td>validation</td><td>2023-07-01</td><td>2023-09-30</td><td>92</td><td>5,978</td></tr>
+          <tr><td>sealed test</td><td>2023-10-01</td><td>2023-12-28</td><td>89</td><td>2,235</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Training and validation together form the history, used to compare methods and choose. The sealed test is the last block, the way service is always the future, and it is scored once.</p>
+    <pre class="pseudo">days        ← the quarter-hour counts of one counter, added up per date
+columns     ← only those whose whole window ends before 6 a.m. that day
+history     ← training + validation
+sealed test ← the last block, kept closed
+on the history: gradient boosting validated at random, then in time
+add each leaking column, one at a time: how much better does the score look?
+on the validation: naive rule (same day last week) against gradient boosting
+retrain on the history, then score the sealed test once</pre>
+
+    <h3>What the notebook measured</h3>
+    <p>Gradient boosting (scikit-learn's <code>HistGradientBoostingRegressor</code>) on the history; mean absolute error, in passages per day.</p>
+    <div class="defilant">
+      <table class="chiffres">
+        <thead><tr><th>Columns given to the model</th><th>Folds</th><th>Error</th></tr></thead>
+        <tbody>
+          <tr><td>5 allowed columns</td><td>at random (KFold, shuffled)</td><td>856</td></tr>
+          <tr><td>5 allowed columns</td><td>in time (TimeSeriesSplit, 5 × 60 days)</td><td>987</td></tr>
+          <tr><td>allowed + <code>month_total</code></td><td>in time</td><td>888</td></tr>
+          <tr><td>allowed + <code>count_tomorrow</code></td><td>in time</td><td>797</td></tr>
+          <tr><td>allowed + <code>mean_7_days_centred</code></td><td>in time</td><td>725</td></tr>
+          <tr><td>allowed + <code>morning_count_until_9am</code></td><td>in time</td><td>553</td></tr>
+          <tr><td>allowed + all four leaking columns</td><td>in time</td><td>512</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Shuffled folds look 13% better: each held-out day has the day before and the day after in its training. The gap is smaller than on <a href="../jour-006/index.html">Day 6</a>, because <code>count_yesterday</code> and <code>mean_previous_7_days</code> already carry the level of the moment. The worst leak is the morning count: 17.4% of a day's passages are counted before 9 a.m., so it holds a piece of the answer. With all four leaks, the score looks almost twice as good, and none of those columns exists at 6 a.m.</p>
+    <div class="defilant">
+      <table class="chiffres">
+        <thead><tr><th>Block</th><th>Mean passages per day</th><th>Naive rule: same day last week</th><th>Gradient boosting</th><th>Boosting error ÷ mean count</th></tr></thead>
+        <tbody>
+          <tr><td>validation, July to September 2023</td><td>5,978</td><td>1,539</td><td>1,390</td><td>23%</td></tr>
+          <tr><td>sealed test, October to December 2023</td><td>2,235</td><td>981</td><td>723</td><td>32%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>In passages, the error falls on the test only because autumn has fewer cyclists; as a share of the mean count, it rises from 23% to 32%. The level drops week after week in autumn, so last week's count is almost always too high: the naive rule misses by 44% of the mean count, and gradient boosting, which knows the day of the year, beats it by 26%. The largest misses are days the columns cannot see: a Saturday at 506 passages instead of about 5,000 (7 October), and the day after the Thanksgiving Monday. The weather forecast, known at 6 a.m., and a holiday column are what the model lacks.</p>
+  </section>
+
+  <section id="demo">
+    <h2><span class="numero">2</span>Demo</h2>
+    <div class="carte">
+      <div class="commandes" role="group" aria-label="Choose a column" id="column-buttons"></div>
+      <p class="lecture" id="reading" aria-live="polite"></p>
+      <figure class="defilant">
+        <svg id="window-chart" class="schema" viewBox="0 0 600 270" role="img" aria-label="Daily passages at the Berri / BanQ counter in July 2023, the 6 a.m. line on 12 July, and the window the chosen column reads"></svg>
+      </figure>
+      <p class="note">Real daily counts at the Berri / BanQ counter, July 2023 (City of Montréal). Outlined bar: 12 July, the day being forecast. Dashed line: 6 a.m. on 12 July. Strip: the time the chosen column reads, grey before 6 a.m., salmon after it: a leak.</p>
+    </div>
+    <script>
+      const JULY_2023_COUNTS = [2758, 5422, 6196, 6470, 7994, 7728, 6268, 7187, 5274, 2279, 6134, 8528, 3317, 7872, 7797, 4067,
+                                6340, 5333, 8290, 9040, 3485, 5830, 7057, 6083, 7662, 6673, 5290, 4809, 4773, 6933, 4916];
+      const FORECAST_DAY_INDEX = 11;          // 12 July, counted from 1 July = 0
+      const SIX_AM = FORECAST_DAY_INDEX + 6 / 24;
+      // window: [start, end] in days from 1 July 00:00; null for the calendar
+      const COLUMNS = [
+        { name: "day_of_week", window: null, reads: "the calendar only", verdict: "known in advance", value: "2 (Wednesday)" },
+        { name: "day_of_year", window: null, reads: "the calendar only", verdict: "known in advance", value: "193" },
+        { name: "count_yesterday", window: [10, 11], reads: "11 July, the whole day", verdict: "ends at midnight: known", value: "6,134 passages" },
+        { name: "count_same_day_last_week", window: [4, 5], reads: "5 July", verdict: "known", value: "7,994 passages" },
+        { name: "mean_previous_7_days", window: [4, 11], reads: "5 to 11 July", verdict: "ends at midnight: known", value: "6,123 passages per day" },
+        { name: "mean_7_days_centred", window: [8, 15], reads: "9 to 15 July", verdict: "goes past 6 a.m. on 12 July: leak", value: "5,886 passages per day" },
+        { name: "month_total", window: [0, 31], reads: "1 to 31 July", verdict: "goes past 6 a.m. on 12 July: leak", value: "187,805 passages" },
+        { name: "count_tomorrow", window: [12, 13], reads: "13 July", verdict: "tomorrow: leak", value: "3,317 passages" },
+        { name: "morning_count_until_9am", window: [11, 11 + 9 / 24], reads: "12 July, midnight to 9 a.m.", verdict: "its last three hours come after 6 a.m.: leak", value: "1,463 passages" },
+      ];
+
+      const SVG_NS = "http://www.w3.org/2000/svg";
+      const chart = document.getElementById("window-chart");
+      const LEFT = 52, DAY_WIDTH = 17, BASELINE = 196, TOP = 44, SCALE_MAX = 9500;
+      const STRIP_Y = 226, STRIP_HEIGHT = 12;
+      const xOfDay = day => LEFT + day * DAY_WIDTH;
+      const yOfCount = count => BASELINE - (count / SCALE_MAX) * (BASELINE - TOP);
+
+      function add(tag, attributes, text) {
+        const element = document.createElementNS(SVG_NS, tag);
+        for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+        if (text !== undefined) element.textContent = text;
+        chart.appendChild(element);
+        return element;
+      }
+
+      add("text", { class: "svg-texte", x: LEFT, y: 20 }, "passages per day");
+      for (const level of [0, 5000]) {
+        add("line", { class: "axe", x1: LEFT - 4, x2: xOfDay(31), y1: yOfCount(level), y2: yOfCount(level), "stroke-opacity": level ? 0.4 : 1 });
+        add("text", { class: "svg-texte", x: LEFT - 8, y: yOfCount(level) + 4, "text-anchor": "end" }, level.toLocaleString("en-US"));
+      }
+      JULY_2023_COUNTS.forEach((count, day) => {
+        add("rect", { class: day === FORECAST_DAY_INDEX ? "bar-target" : "bar-day", x: xOfDay(day) + 2, width: DAY_WIDTH - 4,
+                      y: yOfCount(count), height: BASELINE - yOfCount(count) });
+      });
+      for (const dayNumber of [1, 5, 12, 20, 31]) {
+        add("text", { class: dayNumber === 12 ? "svg-texte-fort" : "svg-texte", x: xOfDay(dayNumber - 0.5), y: BASELINE + 14, "text-anchor": "middle" },
+            dayNumber === 1 ? "1 July" : String(dayNumber));
+      }
+      add("text", { class: "svg-texte", x: LEFT - 8, y: STRIP_Y + 10, "text-anchor": "end" }, "reads");
+      add("line", { class: "six-am", x1: xOfDay(SIX_AM), x2: xOfDay(SIX_AM), y1: 30, y2: BASELINE });
+      add("line", { class: "six-am", x1: xOfDay(SIX_AM), x2: xOfDay(SIX_AM), y1: BASELINE + 20, y2: STRIP_Y + STRIP_HEIGHT + 6 });
+      add("text", { class: "svg-texte-fort", x: xOfDay(SIX_AM) + 5, y: 36 }, "6 a.m., Wednesday 12 July");
+      const windowGroup = add("g", {});
+      const calendarNote = add("text", { class: "svg-texte", x: LEFT, y: STRIP_Y + 10 }, "");
+
+      function drawWindow(column) {
+        windowGroup.replaceChildren();
+        calendarNote.textContent = column.window ? "" : "no count: the calendar is known in advance";
+        if (!column.window) return;
+        const [start, end] = column.window;
+        const parts = [["window-known", start, Math.min(end, SIX_AM)], ["window-leak", Math.max(start, SIX_AM), end]];
+        for (const [className, from, to] of parts) {
+          if (to <= from) continue;
+          const rect = document.createElementNS(SVG_NS, "rect");
+          for (const [key, value] of Object.entries({ class: className, x: xOfDay(from), width: (to - from) * DAY_WIDTH, y: STRIP_Y, height: STRIP_HEIGHT })) {
+            rect.setAttribute(key, value);
+          }
+          windowGroup.appendChild(rect);
+        }
+      }
+
+      const buttons = document.getElementById("column-buttons");
+      const reading = document.getElementById("reading");
+      function choose(column) {
+        for (const button of buttons.children) button.setAttribute("aria-pressed", String(button.textContent === column.name));
+        drawWindow(column);
+        reading.innerHTML = `<strong>${column.name}</strong> · reads ${column.reads} · ${column.verdict} · value for 12 July: ${column.value}`;
+      }
+      for (const column of COLUMNS) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "bouton";
+        button.textContent = column.name;
+        button.addEventListener("click", () => choose(column));
+        buttons.appendChild(button);
+      }
+      choose(COLUMNS[2]);
+    </script>
+  </section>
+
+  <section id="mots">
+    <h2><span class="numero">3</span>What I did, in my words</h2>
+    <p>First, we added up the counts of the Berri / BanQ bike counter, recorded every 15 minutes, into one row per day, and plotted them to see the bike traffic over two years. Then we picked out the columns that could leak, and split the data into blocks: training, validation and a sealed test. We compared a split at random with a split in time, then trained the same model with the leaking columns added, to see how much the error drops and which column weighs the most. Next, we tested our gradient boosting on the sealed test, and finally made a figure to compare its performance with the naive baseline rule.</p>
+    <figure>
+      <img src="sealed_test_by_day_sombre.png" width="1262" height="531" alt="Daily passages at the Berri / BanQ counter from July to December 2023. July to September, the validation months, swing between about 2,500 and 9,000. From 1 October, the sealed test: the real counts fall towards 500 by late December. The gradient boosting line follows the decline closely; the naive rule, last week's count, lags a week behind and overshoots on several October days. Both miss 7 October, a Saturday at 506 passages."/>
+      <figcaption>Gradient boosting on the sealed test, October to December 2023, day by day, against the naive rule (the same day last week); in grey, the real counts of the validation months. Mean absolute error on the test: 723 passages per day for gradient boosting, 981 for the naive rule.</figcaption>
+    </figure>
+    <p>The notebook: <a href="https://github.com/akrambouznad789-cyber/applied-ai-intensive-class/blob/main/docs/jours/jour-008/jour-008.ipynb">jour-008.ipynb</a>.</p>
+  </section>
+
+  <section id="sources" class="sources">
+    <h2>Sources</h2>
+    <!-- One card per resource, pointing to the exact passage. Icons: video (triangle), reading (lines), paper (page).
+    <li class="carte-source">
+      <p class="type-source"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>Video · Channel</p>
+      <h3>Title of the video</h3>
+      <p class="passage">2:00 → 14:35</p>
+      <a class="bouton-source" href="https://www.youtube.com/watch?v=ID&amp;t=120s">Watch from 2:00 ↗</a>
+    </li>
+    Reading icon: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10M3 6.5h10M3 9.5h10M3 12.5h6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+    Paper icon: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5.5L12.5 4.5v10h-8.5z M9.5 1.5v3h3" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linejoin="round"/></svg>
+    An optional <p class="citation"> quotes one sentence of the source, with its author. -->
+    <ul class="cartes-sources">
+      <li class="carte-source">
+        <p class="type-source"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10M3 6.5h10M3 9.5h10M3 12.5h6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>Data · City of Montréal, on Données Québec</p>
+        <h3>Compteurs cyclistes permanents (permanent bike counters)</h3>
+        <p class="passage">2022 and 2023 files · counter 100003032, Berri / BanQ · CC BY 4.0</p>
+        <a class="bouton-source" href="https://www.donneesquebec.ca/recherche/dataset/vmtl-cyclistes">Open the dataset ↗</a>
+      </li>
+      <li class="carte-source">
+        <p class="type-source"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10M3 6.5h10M3 9.5h10M3 12.5h6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>Reading · scikit-learn user guide</p>
+        <h3>Cross-validation of time series data</h3>
+        <p class="passage">Time Series Split</p>
+        <a class="bouton-source" href="https://scikit-learn.org/stable/modules/cross_validation.html#time-series-split">Read Time Series Split ↗</a>
+      </li>
+      <li class="carte-source">
+        <p class="type-source"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10M3 6.5h10M3 9.5h10M3 12.5h6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>Reading · scikit-learn user guide</p>
+        <h3>Histogram-based gradient boosting</h3>
+        <p class="passage">HistGradientBoostingRegressor</p>
+        <a class="bouton-source" href="https://scikit-learn.org/stable/modules/ensemble.html#histogram-based-gradient-boosting">Read from Histogram-based gradient boosting ↗</a>
+      </li>
+    </ul>
+    <p class="attribution">Notions, demo and notebook, written and run: the AI assistant. Leaking columns, cuts in time and words: Akram. English translation of his words: the AI assistant.</p>
+  </section>
+  <footer class="pied">
+    <div class="pied-colonnes">
+      <div><p class="pied-titre">Classes</p><ul><li><a href="https://akrambouznad789-cyber.github.io/applied-ai-intensive-class/">Applied AI</a></li><li><a href="https://akrambouznad789-cyber.github.io/ai-inference-intensive-class/">AI Inference</a></li></ul></div>
+      <div><p class="pied-titre">Path</p><ul><li><a href="https://akrambouznad789-cyber.github.io/">Showcase</a></li><li><a href="https://akrambouznad789-cyber.github.io/roadmap-ia/">Roadmap</a></li></ul></div>
+      <div><p class="pied-titre">Code</p><ul><li><a href="https://github.com/akrambouznad789-cyber">GitHub</a></li></ul></div>
+      <div><p class="pied-titre">Contact</p><ul><li><a href="https://www.linkedin.com/in/akram-bouznad-68aa7b292/">LinkedIn</a></li></ul></div>
+    </div>
+    <svg class="pied-nom" viewBox="0 0 1000 128" role="img" aria-label="Akram Bouznad"><text x="0" y="106" font-size="150" textLength="1000" lengthAdjust="spacingAndGlyphs">akram bouznad</text></svg>
+    <p class="pied-bas"><span>Local models and running things on premise.</span><span>Polytechnique Montréal · CIRANO</span></p>
+  </footer>
+</main>
+</body>
+</html>
