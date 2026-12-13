@@ -4,7 +4,7 @@ A 140-day intensive class in applied AI: from data up to an open language model 
 
 **Site: https://akrambouznad789-cyber.github.io/applied-ai-intensive-class/**
 
-**Progress: 9 days published out of 140.**
+**Progress: 10 days published out of 140.**
 
 Sister class: the [AI Inference Intensive Class](https://github.com/akrambouznad789-cyber/ai-inference-intensive-class), run in parallel, on the same day number. Both classes start from the [home page of the path](https://akrambouznad789-cyber.github.io/roadmap-ia/).
 
@@ -20,8 +20,8 @@ Each day follows the same order:
 
 | Phase | Days | Content | Status |
 |---|---|---|---|
-| 1 · Learning from data | 1 to 8 | loss and gradient descent, cross-entropy, trees and boosting, overfitting, leak-free validation, k-means and PCA | In progress |
-| 2 · Neural networks and PyTorch | 9 to 26 | backpropagation, optimizers, tensors, training, regularization, embeddings, convolution, graphs | Upcoming |
+| 1 · Learning from data | 1 to 8 | loss and gradient descent, cross-entropy, trees and boosting, overfitting, leak-free validation, k-means and PCA | Done |
+| 2 · Neural networks and PyTorch | 9 to 26 | backpropagation, optimizers, tensors, training, regularization, embeddings, convolution, graphs | In progress |
 | 3 · Language and the Transformer | 27 to 50 | BPE tokenization, attention, Transformer block, training and sampling a small GPT | Upcoming |
 | 4 · Using an open LLM locally | 51 to 64 | local execution, prompting, structured outputs, tool calls | Upcoming |
 | 5 · Evaluation | 65 to 78 | test sets, LLM as a judge, error analysis, A/B tests and causality | Upcoming |
