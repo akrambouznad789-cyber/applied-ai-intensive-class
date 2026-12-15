@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Day 11 · Backpropagation, the chain rule | Applied AI Intensive Class</title>
+<meta name="description" content="The slope of the loss with respect to a weight is the product of the local slopes on the path from the loss down to that weight. Backpropagation starts at the loss and walks back, node by node, reusing what it has already computed.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass+Mono:wght@400;500&family=Overpass:ital,wght@0,200..700;1,300..500&display=swap">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+<main class="page-jour">
+  <nav class="barre" aria-label="Related pages">
+    <a class="signature" href="https://akrambouznad789-cyber.github.io/"><svg viewBox="0 0 30 10" aria-hidden="true"><circle cx="4" cy="5" r="3.2" fill="currentColor"/><line x1="7.6" y1="5" x2="22.4" y2="5" stroke="currentColor" stroke-width="1.4"/><circle cx="26" cy="5" r="3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>akram bouznad</a>
+    <ul class="liens-haut">
+      <li><a href="../../index.html">← The 140-day route</a></li>
+      <li><a href="https://akrambouznad789-cyber.github.io/roadmap-ia/">Roadmap</a></li>
+    </ul>
+  </nav>
+
+  <header class="entete">
+    <p class="surtitre">Day 11 of 140 · Phase 2: Neural networks and PyTorch</p>
+    <div class="compteur" role="img" aria-label="Day 11 of 140"><span style="width: calc(11 / 140 * 100%)"></span></div>
+    <h1>Backpropagation, the chain rule</h1>
+    <p class="chapeau">The slope of the loss with respect to a weight is the product of the local slopes on the path from the loss down to that weight. Backpropagation starts at the loss and walks back, node by node, reusing what it has already computed.</p>
+  </header>
+
+  <section id="notions">
+    <h2><span class="numero">1</span>Notions</h2>
+    <p>Day 10 sent trips forward through the network with weights set by hand. To train it, gradient descent needs one number per weight: how much the loss moves when that weight moves a little. With 13 weights, nudging each one and re-running the network works; with millions, it does not. Backpropagation gets every slope in one pass backward. The network below is the smallest one with two layers: one input, two weights, no bias, no activation. The trip is made up.</p>
+
+    <h3>The question</h3>
+    <p>A trip of 2 km. The network computes h = w1 × x, then y = w2 × h: with w1 = 3 and w2 = 4, h = 6 and y = 24 min. The true duration is 30 min, so the loss is (24 − 30)² = 36. If w1 moves up a little, how much does the loss move?</p>
+
+    <h3>Rates multiply along the path</h3>
+    <p>Each arrow has a <em>local slope</em>: how much the node at its head moves when the node at its tail moves by 1, everything else held still. h = w1 × x moves by x = 2 for each unit of w1. y = w2 × h moves by w2 = 4 for each unit of h. So y moves by 4 × 2 = 8 for each unit of w1. Like a detour on a bike route: if each extra km adds 2 traffic lights and each light costs 4 seconds, each km costs 8 seconds.</p>
+    <figure class="carte">
+      <div class="defilant">
+        <svg class="schema" viewBox="0 0 720 200" role="img" aria-labelledby="path-title path-desc">
+          <title id="path-title">The path from w1 to the loss, with its local slopes</title>
+          <desc id="path-desc">Forward, left to right: w1 = 3 and x = 2 give h = 6; h and w2 = 4 give y = 24; y and the target 30 give the loss 36. Under each arrow, its local slope: dh/dw1 = x = 2, dy/dh = w2 = 4, dloss/dy = 2 × (y − 30) = −12. Backward, the slope of the loss for w1 is the product: −12 × 4 × 2 = −96.</desc>
+          <rect class="boite-accent" x="20" y="60" width="90" height="44"/>
+          <text class="svg-texte" x="65" y="78" text-anchor="middle">weight</text>
+          <text class="svg-texte-fort" x="65" y="96" text-anchor="middle">w1 = 3</text>
+          <rect class="boite" x="210" y="60" width="90" height="44"/>
+          <text class="svg-texte" x="255" y="78" text-anchor="middle">h = w1 × x</text>
+          <text class="svg-texte-fort" x="255" y="96" text-anchor="middle">6</text>
+          <rect class="boite" x="400" y="60" width="90" height="44"/>
+          <text class="svg-texte" x="445" y="78" text-anchor="middle">y = w2 × h</text>
+          <text class="svg-texte-fort" x="445" y="96" text-anchor="middle">24 min</text>
+          <rect class="boite" x="590" y="60" width="110" height="44"/>
+          <text class="svg-texte" x="645" y="78" text-anchor="middle">(y − 30)²</text>
+          <text class="svg-texte-fort" x="645" y="96" text-anchor="middle">loss 36</text>
+          <text class="svg-texte" x="255" y="40" text-anchor="middle">x = 2 km</text>
+          <text class="svg-texte" x="445" y="40" text-anchor="middle">w2 = 4</text>
+          <text class="svg-texte" x="645" y="40" text-anchor="middle">target 30 min</text>
+          <line class="fleche" x1="110" y1="82" x2="204" y2="82"/><path class="pointe" d="M 210 82 L 203 78 L 203 86 Z"/>
+          <line class="fleche" x1="300" y1="82" x2="394" y2="82"/><path class="pointe" d="M 400 82 L 393 78 L 393 86 Z"/>
+          <line class="fleche" x1="490" y1="82" x2="584" y2="82"/><path class="pointe" d="M 590 82 L 583 78 L 583 86 Z"/>
+          <text class="svg-texte-fort" x="160" y="126" text-anchor="middle">× 2</text>
+          <text class="svg-texte" x="160" y="142" text-anchor="middle">dh/dw1 = x</text>
+          <text class="svg-texte-fort" x="350" y="126" text-anchor="middle">× 4</text>
+          <text class="svg-texte" x="350" y="142" text-anchor="middle">dy/dh = w2</text>
+          <text class="svg-texte-fort" x="540" y="126" text-anchor="middle">× (−12)</text>
+          <text class="svg-texte" x="540" y="142" text-anchor="middle">dloss/dy = 2(y − 30)</text>
+          <text class="svg-texte-fort" x="360" y="182" text-anchor="middle">dloss/dw1 = −12 × 4 × 2 = −96</text>
+        </svg>
+      </div>
+      <figcaption>Forward, the values (6, 24, 36). Under each arrow, its local slope. The slope of the loss for w1 is the product of the local slopes on the path between them.</figcaption>
+    </figure>
+    <p>The last local slope comes from Day 1's loss: (y − 30)² has slope 2 × (y − 30) = 2 × (−6) = −12. Negative: raising y lowers the loss, since the prediction is too short.</p>
+
+    <h3>Walking back from the loss</h3>
+    <p>Backpropagation starts at the loss (its slope with respect to itself is 1) and walks back one node at a time. At each node, the slope it receives from above times the local slope of the arrow gives the slope of the node below. The slope of h is computed once, then reused for w1, and for anything further back.</p>
+    <div class="defilant">
+      <table class="chiffres">
+        <thead><tr><th>Order</th><th>Node</th><th>Slope from above</th><th>× local slope</th><th>= slope of the loss</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>y</td><td>1 (the loss)</td><td>2 × (24 − 30)</td><td>−12</td></tr>
+          <tr><td>2</td><td>w2</td><td>−12</td><td>h = 6</td><td>−72</td></tr>
+          <tr><td>3</td><td>h</td><td>−12</td><td>w2 = 4</td><td>−48</td></tr>
+          <tr><td>4</td><td>w1</td><td>−48 (reused)</td><td>x = 2</td><td>−96</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Each multiplication uses a value from the forward pass (h, w2, x): the network has to keep them until the walk back is done. Both slopes are negative, so gradient descent raises both weights; w1's slope is larger, because the path from w1 crosses w2 = 4 on the way.</p>
+
+    <h3>Check by nudging</h3>
+    <p>A slope can always be checked by moving the weight a little and re-running the forward pass. Too slow to train with, but an exact test of the walk back.</p>
+    <div class="defilant">
+      <table class="chiffres">
+        <thead><tr><th>w1</th><th>h</th><th>y (min)</th><th>Loss</th><th>Change in loss ÷ 0.001</th></tr></thead>
+        <tbody>
+          <tr><td>3</td><td>6</td><td>24</td><td>36</td><td></td></tr>
+          <tr><td>3.001</td><td>6.002</td><td>24.008</td><td>35.904</td><td>≈ −95.9</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>A ReLU on the path</h3>
+    <p>Put Day 9's ReLU between the two layers: h = ReLU(w1 × x). Its local slope is 1 when the neuron is awake (positive sum) and 0 when it sleeps. A sleeping neuron passes 0 backward: no weight below it gets a slope from that path, and gradient descent leaves them where they are for this trip. The notebook shows it.</p>
+
+    <h3>The recipe</h3>
+<pre class="pseudo"># forward: compute and keep every value
+h ← w1 × x
+y ← w2 × h
+loss ← (y − target)²
+
+# backward: from the loss down, slope from above × local slope
+grad_y  ← 2 × (y − target)
+grad_w2 ← grad_y × h
+grad_h  ← grad_y × w2
+grad_w1 ← grad_h × x        # grad_h reused, not recomputed</pre>
+
+    <h3>To watch</h3>
+    <p>3Blue1Brown, <a href="https://www.youtube.com/watch?v=Ilg3gGewQ5U&amp;t=187s">Backpropagation, intuitively</a>, from 3:07 to 9:33. What to look for: the three ways to raise one output (its bias, its weights, the activations before it), and how the wishes of the last layer are added up and sent back to the layer before.</p>
+    <p>3Blue1Brown, <a href="https://www.youtube.com/watch?v=tIeHLnjs5U8&amp;t=38s">Backpropagation calculus</a>, from 0:38 to 6:42. What to look for: the same chain of three slopes as above, written ∂C/∂w = ∂z/∂w × ∂a/∂z × ∂C/∂a, on a network of one neuron per layer.</p>
+  </section>
+
+  <section id="demo">
+    <h2><span class="numero">2</span>Demo</h2>
+    <div class="carte">
+      <div class="commandes">
+        <button type="button" class="bouton" id="step-back">Walk back one node ←</button>
+        <button type="button" class="bouton" id="restart">Start again</button>
+        <label class="curseur" for="weight-one">w1 <input type="range" id="weight-one" min="-3" max="6" step="0.5" value="3"> <output id="weight-one-value" for="weight-one">3</output></label>
+      </div>
+      <figure class="defilant">
+        <svg id="graph" class="schema" viewBox="0 0 720 210" role="img" aria-label="The four nodes w1, h, y and the loss. Each click on Walk back writes the slope of the loss for one more node, from the loss down to w1, in salmon: slope from above times local slope."></svg>
+      </figure>
+      <p class="lecture" id="reading" aria-live="polite"></p>
+      <p class="note">Simulated trip: 2 km, true duration 30 min, w2 = 4. Move w1: the forward values change, and so do the slopes. Salmon: the slopes already written by the walk back.</p>
+    </div>
+  </section>
+
+  <section id="mots">
+    <h2><span class="numero">3</span>What I did, in my words</h2>
+    <p>Basically, we looked at a network with two neurons in a row (two different layers) and at their gradients. We computed each gradient as the derivative of the loss with respect to that neuron's weight. Then we nudged each weight by hand to measure how much the loss moves: not exact, but close. Finally, we plotted the loss curve and placed the slope of −96 on it; the slope shrinks towards zero as w1 gets closer to about 3.75, where moving the weight no longer has any effect on the loss. The ReLU also adds a factor to the chain, simply binary: 1 if the neuron is active, 0 if not.</p>
+    <figure>
+      <img src="loss_and_slope_sombre.png" width="883" height="573" alt="The loss of the simulated trip as w1 moves from 2 to 5, with w2 held at 4: a parabola, (8 × w1 − 30)², with its bottom at w1 = 3.75. At w1 = 3 the loss is 36, and a short salmon line of slope −96, the slope found by the walk back, touches the curve there and goes down to the right.">
+      <figcaption>The loss as w1 moves (w2 held at 4), and the slope of −96 found by the walk back, drawn at w1 = 3. Nudging w1 by 0.001 gives −95.936.</figcaption>
+    </figure>
+    <p>The notebook: <a href="https://github.com/akrambouznad789-cyber/applied-ai-intensive-class/blob/main/docs/jours/jour-011/jour-011.ipynb">jour-011.ipynb</a>.</p>
+  </section>
+
+  <section id="sources" class="sources">
+    <h2>Sources</h2>
+    <ul class="cartes-sources">
+      <li class="carte-source">
+        <p class="type-source"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>Video · 3Blue1Brown</p>
+        <h3>Backpropagation, intuitively (Deep learning, chapter 3)</h3>
+        <p class="passage">3:07 → 9:33</p>
+        <a class="bouton-source" href="https://www.youtube.com/watch?v=Ilg3gGewQ5U&amp;t=187s">Watch from 3:07 ↗</a>
+      </li>
+      <li class="carte-source">
+        <p class="type-source"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>Video · 3Blue1Brown</p>
+        <h3>Backpropagation calculus (Deep learning, chapter 4)</h3>
+        <p class="passage">0:38 → 6:42</p>
+        <a class="bouton-source" href="https://www.youtube.com/watch?v=tIeHLnjs5U8&amp;t=38s">Watch from 0:38 ↗</a>
+      </li>
+      <li class="carte-source">
+        <p class="type-source"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>Video · Andrej Karpathy · optional</p>
+        <h3>The spelled-out intro to neural networks and backpropagation: building micrograd</h3>
+        <p class="passage">32:10 → 51:10</p>
+        <a class="bouton-source" href="https://www.youtube.com/watch?v=VMj-3S1tku0&amp;t=1930s">Watch from 32:10 ↗</a>
+      </li>
+    </ul>
+    <p class="attribution">Notions, demo and notebook: the AI assistant. Notebook run and words: Akram. English translation of his words: the AI assistant.</p>
+  </section>
+  <footer class="pied">
+    <div class="pied-colonnes">
+      <div><p class="pied-titre">Classes</p><ul><li><a href="https://akrambouznad789-cyber.github.io/applied-ai-intensive-class/">Applied AI</a></li><li><a href="https://akrambouznad789-cyber.github.io/ai-inference-intensive-class/">AI Inference</a></li></ul></div>
+      <div><p class="pied-titre">Path</p><ul><li><a href="https://akrambouznad789-cyber.github.io/">Showcase</a></li><li><a href="https://akrambouznad789-cyber.github.io/roadmap-ia/">Roadmap</a></li></ul></div>
+      <div><p class="pied-titre">Code</p><ul><li><a href="https://github.com/akrambouznad789-cyber">GitHub</a></li></ul></div>
+      <div><p class="pied-titre">Contact</p><ul><li><a href="https://www.linkedin.com/in/akram-bouznad-68aa7b292/">LinkedIn</a></li></ul></div>
+    </div>
+    <svg class="pied-nom" viewBox="0 0 1000 128" role="img" aria-label="Akram Bouznad"><text x="0" y="106" font-size="150" textLength="1000" lengthAdjust="spacingAndGlyphs">akram bouznad</text></svg>
+    <p class="pied-bas"><span>Local models and running things on premise.</span><span>Polytechnique Montréal · CIRANO</span></p>
+  </footer>
+</main>
+
+<script>
+  const SVG = "http://www.w3.org/2000/svg";
+  const DISTANCE_KM = 2;
+  const TARGET_MINUTES = 30;
+  const WEIGHT_TWO = 4;
+
+  const formatNumber = (value) => {
+    const rounded = Math.round(value * 100) / 100;
+    return (Object.is(rounded, -0) ? 0 : rounded).toLocaleString("en-CA", { maximumFractionDigits: 2 }).replace("-", "−");
+  };
+  const inParentheses = (value) => (value < 0 ? `(${formatNumber(value)})` : formatNumber(value));
+
+  function svgElement(name, attributes, parent) {
+    const node = document.createElementNS(SVG, name);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    parent.append(node);
+    return node;
+  }
+  function svgText(parent, content, xPosition, yPosition, anchor, cssClass = "svg-texte") {
+    const node = svgElement("text", { x: xPosition, y: yPosition, "text-anchor": anchor, class: cssClass }, parent);
+    node.textContent = content;
+  }
+
+  const diagram = document.getElementById("graph");
+  const reading = document.getElementById("reading");
+  const weightInput = document.getElementById("weight-one");
+  const weightOutput = document.getElementById("weight-one-value");
+  let nodesWalkedBack = 0;
+
+  function computeEverything(weightOne) {
+    const hidden = weightOne * DISTANCE_KM;
+    const prediction = WEIGHT_TWO * hidden;
+    const loss = (prediction - TARGET_MINUTES) ** 2;
+    const gradientPrediction = 2 * (prediction - TARGET_MINUTES);
+    const gradientWeightTwo = gradientPrediction * hidden;
+    const gradientHidden = gradientPrediction * WEIGHT_TWO;
+    const gradientWeightOne = gradientHidden * DISTANCE_KM;
+    return { hidden, prediction, loss, gradientPrediction, gradientWeightTwo, gradientHidden, gradientWeightOne };
+  }
+
+  function draw() {
+    const weightOne = Number(weightInput.value);
+    weightOutput.textContent = formatNumber(weightOne);
+    const values = computeEverything(weightOne);
+
+    // The walk back, in order: each step names the node, its slope and how it was obtained.
+    const walkBack = [
+      { node: "y", slope: values.gradientPrediction, how: `1 × 2 × (${formatNumber(values.prediction)} − 30)` },
+      { node: "w2", slope: values.gradientWeightTwo, how: `${inParentheses(values.gradientPrediction)} × h = ${inParentheses(values.gradientPrediction)} × ${inParentheses(values.hidden)}` },
+      { node: "h", slope: values.gradientHidden, how: `${inParentheses(values.gradientPrediction)} × w2 = ${inParentheses(values.gradientPrediction)} × 4` },
+      { node: "w1", slope: values.gradientWeightOne, how: `${inParentheses(values.gradientHidden)} × x = ${inParentheses(values.gradientHidden)} × 2` },
+    ];
+    const written = new Map(walkBack.slice(0, nodesWalkedBack).map((step) => [step.node, step.slope]));
+
+    const boxes = [
+      { node: "w1", left: 20, label: "weight w1", value: formatNumber(weightOne) },
+      { node: "h", left: 210, label: "h = w1 × x", value: formatNumber(values.hidden) },
+      { node: "y", left: 400, label: "y = w2 × h", value: `${formatNumber(values.prediction)} min` },
+      { node: "loss", left: 590, label: "(y − 30)²", value: formatNumber(values.loss) },
+    ];
+    diagram.replaceChildren();
+    svgText(diagram, "x = 2 km", 255, 30, "middle");
+    svgText(diagram, "w2 = 4", 445, 30, "middle");
+    svgText(diagram, "target 30 min", 645, 30, "middle");
+    boxes.forEach((box) => {
+      const isWritten = box.node === "loss" ? nodesWalkedBack > 0 : written.has(box.node);
+      svgElement("rect", { class: isWritten ? "boite-accent" : "boite", x: box.left, y: 50, width: 110, height: 44 }, diagram);
+      svgText(diagram, box.label, box.left + 55, 68, "middle");
+      svgText(diagram, box.value, box.left + 55, 86, "middle", "svg-texte-fort");
+      let slopeText = "?";
+      if (box.node === "loss") slopeText = "1";
+      else if (written.has(box.node)) slopeText = formatNumber(written.get(box.node));
+      svgText(diagram, "slope of the loss", box.left + 55, 122, "middle");
+      svgText(diagram, slopeText, box.left + 55, 142, "middle", isWritten ? "svg-texte-fort" : "svg-texte");
+    });
+    [[130, 204], [320, 394], [510, 584]].forEach(([start, end]) => {
+      svgElement("line", { class: "fleche", x1: start, y1: 72, x2: end, y2: 72 }, diagram);
+      svgElement("path", { class: "pointe", d: `M ${end + 6} 72 L ${end - 1} 68 L ${end - 1} 76 Z` }, diagram);
+    });
+    // w2 is a side input of y: its slope is written under the label above the box.
+    if (written.has("w2")) svgText(diagram, `slope of w2: ${formatNumber(written.get("w2"))}`, 445, 46, "middle", "svg-texte-fort");
+
+    const nextStep = walkBack[nodesWalkedBack];
+    svgText(diagram, nextStep ? `next: the slope of ${nextStep.node}` : "walk back done: gradient descent can now move w1 and w2", 360, 192, "middle", "svg-texte-fort");
+
+    const lastStep = walkBack[nodesWalkedBack - 1];
+    reading.innerHTML = lastStep
+      ? `<strong>Slope of ${lastStep.node}</strong> = ${lastStep.how} = <strong>${formatNumber(lastStep.slope)}</strong> · loss ${formatNumber(values.loss)} for a prediction of ${formatNumber(values.prediction)} min`
+      : `Forward done: h = ${formatNumber(values.hidden)}, y = ${formatNumber(values.prediction)} min, loss ${formatNumber(values.loss)}. Click to walk back from the loss.`;
+    document.getElementById("step-back").disabled = !nextStep;
+  }
+
+  document.getElementById("step-back").addEventListener("click", () => { nodesWalkedBack += 1; draw(); });
+  document.getElementById("restart").addEventListener("click", () => { nodesWalkedBack = 0; draw(); });
+  weightInput.addEventListener("input", draw);
+  draw();
+</script>
+</body>
+</html>
