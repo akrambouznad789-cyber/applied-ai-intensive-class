@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Day 12 · Tensors and autograd | Applied AI Intensive Class</title>
+<meta name="description" content="PyTorch records every operation done on a tensor that asks for its slope. loss.backward() walks that record back from the loss and writes each slope into .grad, adding it to what is already there: a second pass doubles the slopes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass+Mono:wght@400;500&family=Overpass:ital,wght@0,200..700;1,300..500&display=swap">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+<main class="page-jour">
+  <nav class="barre" aria-label="Related pages">
+    <a class="signature" href="https://akrambouznad789-cyber.github.io/"><svg viewBox="0 0 30 10" aria-hidden="true"><circle cx="4" cy="5" r="3.2" fill="currentColor"/><line x1="7.6" y1="5" x2="22.4" y2="5" stroke="currentColor" stroke-width="1.4"/><circle cx="26" cy="5" r="3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>akram bouznad</a>
+    <ul class="liens-haut">
+      <li><a href="../../index.html">← The 140-day route</a></li>
+      <li><a href="https://akrambouznad789-cyber.github.io/roadmap-ia/">Roadmap</a></li>
+    </ul>
+  </nav>
+
+  <header class="entete">
+    <p class="surtitre">Day 12 of 140 · Phase 2: Neural networks and PyTorch</p>
+    <div class="compteur" role="img" aria-label="Day 12 of 140"><span style="width: calc(12 / 140 * 100%)"></span></div>
+    <h1>Tensors and autograd</h1>
+    <p class="chapeau">PyTorch records every operation done on a tensor that asks for its slope. <code>loss.backward()</code> walks that record back from the loss and writes each slope into <code>.grad</code>, adding it to what is already there: a second pass doubles the slopes.</p>
+  </header>
+
+  <section id="notions">
+    <h2><span class="numero">1</span>Notions</h2>
+    <p>Day 11 walked back by hand: four lines for two weights. A network with a million weights would need a million such lines, in the right order, rewritten each time the network changes. PyTorch writes the walk back itself, from a record it keeps while the forward pass runs. Same simulated trip as Day 11: 2 km, true duration 30 min, w1 = 3, w2 = 4.</p>
+
+    <h3>A tensor: numbers with a shape</h3>
+    <p>A tensor is PyTorch's array: one number, a row, a table, or more dimensions. Each one carries its shape, its number type and the device that holds it. Three tensors already met in this class:</p>
+    <div class="defilant">
+      <table class="chiffres">
+        <thead><tr><th>Tensor</th><th>Holds</th><th>Shape</th><th>Type</th><th>Device</th></tr></thead>
+        <tbody>
+          <tr><td>w1</td><td>one weight</td><td>[]</td><td>float32</td><td>cpu</td></tr>
+          <tr><td>distances</td><td>3 trips, in km</td><td>[3]</td><td>float32</td><td>cpu</td></tr>
+          <tr><td>X of Day 10</td><td>2 trips × (km, rain)</td><td>[2, 2]</td><td>float32</td><td>cpu</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>On the CPU, <code>.numpy()</code> and <code>torch.from_numpy()</code> share the same memory: change one, the other changes too.</p>
+
+    <h3>requires_grad: the weights ask for their slope</h3>
+    <p>Weights and data are both tensors. The difference: a weight is created with <code>requires_grad=True</code>. From then on, every operation that uses it adds a node to a graph, and each result keeps the node that made it in <code>.grad_fn</code>. The distance x is data: no slope wanted, nothing recorded.</p>
+    <figure class="carte">
+      <div class="defilant">
+        <svg class="schema" viewBox="0 0 720 210" role="img" aria-labelledby="record-title record-desc">
+          <title id="record-title">The record PyTorch keeps for the Day 11 network</title>
+          <desc id="record-desc">Five boxes in a row, each pointing back to what made it: the loss, 36, made by PowBackward0, points to error, −6, made by SubBackward0, which points to y, 24, made by MulBackward0. y points to w2 above it and to h, 6, made by MulBackward0, which points to w1. The two weights end on AccumulateGrad. x, the distance, is data and is not in the record.</desc>
+          <rect class="boite" x="152" y="8" width="112" height="44"/>
+          <text class="svg-texte-fort" x="208" y="26" text-anchor="middle">x = 2 km</text>
+          <text class="svg-texte" x="208" y="44" text-anchor="middle">data: not recorded</text>
+          <rect class="boite-accent" x="296" y="8" width="112" height="44"/>
+          <text class="svg-texte-fort" x="352" y="26" text-anchor="middle">w2 = 4</text>
+          <text class="svg-texte" x="352" y="44" text-anchor="middle">AccumulateGrad</text>
+          <rect class="boite-accent" x="8" y="80" width="112" height="50"/>
+          <text class="svg-texte-fort" x="64" y="100" text-anchor="middle">w1 = 3</text>
+          <text class="svg-texte" x="64" y="119" text-anchor="middle">AccumulateGrad</text>
+          <rect class="boite" x="152" y="80" width="112" height="50"/>
+          <text class="svg-texte-fort" x="208" y="100" text-anchor="middle">h = 6</text>
+          <text class="svg-texte" x="208" y="119" text-anchor="middle">MulBackward0</text>
+          <rect class="boite" x="296" y="80" width="112" height="50"/>
+          <text class="svg-texte-fort" x="352" y="100" text-anchor="middle">y = 24</text>
+          <text class="svg-texte" x="352" y="119" text-anchor="middle">MulBackward0</text>
+          <rect class="boite" x="440" y="80" width="112" height="50"/>
+          <text class="svg-texte-fort" x="496" y="100" text-anchor="middle">error = −6</text>
+          <text class="svg-texte" x="496" y="119" text-anchor="middle">SubBackward0</text>
+          <rect class="boite" x="584" y="80" width="112" height="50"/>
+          <text class="svg-texte-fort" x="640" y="100" text-anchor="middle">loss = 36</text>
+          <text class="svg-texte" x="640" y="119" text-anchor="middle">PowBackward0</text>
+          <line class="fleche" x1="584" y1="105" x2="559" y2="105"/><path class="pointe" d="M 552 105 L 559 101 L 559 109 Z"/>
+          <line class="fleche" x1="440" y1="105" x2="415" y2="105"/><path class="pointe" d="M 408 105 L 415 101 L 415 109 Z"/>
+          <line class="fleche" x1="296" y1="105" x2="271" y2="105"/><path class="pointe" d="M 264 105 L 271 101 L 271 109 Z"/>
+          <line class="fleche" x1="152" y1="105" x2="127" y2="105"/><path class="pointe" d="M 120 105 L 127 101 L 127 109 Z"/>
+          <line class="fleche" x1="352" y1="80" x2="352" y2="59"/><path class="pointe" d="M 352 52 L 348 59 L 356 59 Z"/>
+          <text class="svg-texte-fort" x="360" y="166" text-anchor="middle">loss.backward() starts at the loss and follows the arrows back</text>
+          <text class="svg-texte" x="360" y="188" text-anchor="middle">at each AccumulateGrad, the slope is added into .grad: w1.grad = −96, w2.grad = −72</text>
+        </svg>
+      </div>
+      <figcaption>The record of the forward pass, read from <code>loss.grad_fn</code> back to the weights. Each arrow points from a result to what it was made from: the direction the walk back takes.</figcaption>
+    </figure>
+
+    <h3>backward(): the walk back, written for you</h3>
+    <p><code>loss.backward()</code> starts at the loss and follows the record back, multiplying local slopes exactly as on Day 11. When it reaches a weight, it writes the slope into that weight's <code>.grad</code>. The weights themselves do not move: after <code>backward()</code>, w1 is still 3.</p>
+    <div class="defilant">
+      <table class="chiffres">
+        <thead><tr><th>Weight</th><th>Value after backward()</th><th>Slope by hand (Day 11)</th><th>.grad from autograd</th></tr></thead>
+        <tbody>
+          <tr><td>w1</td><td>3</td><td>−96</td><td>−96</td></tr>
+          <tr><td>w2</td><td>4</td><td>−72</td><td>−72</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Slopes add up</h3>
+    <p>The node that writes into <code>.grad</code> is called AccumulateGrad, and it means it: <code>backward()</code> adds the new slope to what <code>.grad</code> already holds. Run the forward pass and <code>backward()</code> again without emptying <code>.grad</code>, and −96 becomes −192, −72 becomes −144. A second <code>backward()</code> on the same forward pass fails: PyTorch frees the values the walk back needed as soon as it is done.</p>
+    <p>Adding is what a batch needs. With two trips, the loss is the sum of their losses, and the slope of a sum is the sum of the slopes. A second simulated trip, 1 km in 15 min:</p>
+    <div class="defilant">
+      <table class="chiffres">
+        <thead><tr><th>What runs</th><th>w1.grad</th><th>w2.grad</th></tr></thead>
+        <tbody>
+          <tr><td>backward() on trip A (2 km, 30 min)</td><td>−96</td><td>−72</td></tr>
+          <tr><td>then backward() on trip B (1 km, 15 min), .grad not emptied</td><td>−120</td><td>−90</td></tr>
+          <tr><td>one backward() on loss A + loss B</td><td>−120</td><td>−90</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The price: a training loop must empty <code>.grad</code> before each batch, or each step uses the sum of every slope since the start. Day 13's <code>optimizer.zero_grad()</code> does it.</p>
+
+    <h3>Turning the record off</h3>
+    <p>Recording costs memory: every value the walk back will need is kept until <code>backward()</code>. When no slope is wanted (checking on validation trips, predicting in service, moving the weights themselves), the code runs inside <code>with torch.no_grad():</code> and nothing is recorded. <code>.detach()</code> gives the same numbers cut off from the record; NumPy needs it: <code>w1.numpy()</code> refuses a tensor that requires grad, <code>w1.detach().numpy()</code> works.</p>
+
+    <h3>The recipe</h3>
+<pre class="pseudo">w1 ← tensor(3.0, requires_grad=True)   # a weight: recorded
+w2 ← tensor(4.0, requires_grad=True)
+x  ← tensor(2.0)                       # data: not recorded
+loss ← (w2 × (w1 × x) − 30)²           # each result keeps its grad_fn
+loss.backward()                        # walks back, adds into .grad
+read w1.grad, w2.grad                  # −96, −72 ; weights unmoved
+w1.grad ← None ; w2.grad ← None        # empty before the next batch
+with no_grad: y ← w2 × (w1 × x)        # no record</pre>
+
+    <h3>To read</h3>
+    <p>PyTorch tutorial, <a href="https://docs.pytorch.org/tutorials/beginner/basics/tensorqs_tutorial.html#initializing-a-tensor">Tensors</a>, from “Initializing a Tensor” to “Bridge with NumPy”. What to look for: the three attributes every tensor carries, and the memory a CPU tensor shares with its NumPy array.</p>
+    <p>PyTorch tutorial, <a href="https://docs.pytorch.org/tutorials/beginner/basics/autogradqs_tutorial.html#tensors-functions-and-computational-graph">Automatic Differentiation with torch.autograd</a>, sections “Tensors, Functions and Computational graph”, “Computing Gradients” and “Disabling Gradient Tracking”. What to look for: <code>grad_fn</code>, why <code>backward()</code> runs only once per graph, and the reasons to turn tracking off.</p>
+  </section>
+
+  <section id="demo">
+    <h2><span class="numero">2</span>Demo</h2>
+    <div class="carte">
+      <div class="commandes">
+        <button type="button" class="bouton" id="run-line">Run the next line ↓</button>
+        <button type="button" class="bouton" id="empty-grad">Empty .grad</button>
+        <button type="button" class="bouton" id="no-grad" aria-pressed="false">Inside torch.no_grad()</button>
+      </div>
+      <figure class="defilant">
+        <svg id="record" class="schema" viewBox="0 0 720 360" role="img" aria-label="Above, the record PyTorch builds: each line of code adds one box with its grad_fn, pointing back to what made it. Below, the code, with the line just run framed in salmon. When loss.backward() runs, the slopes are added into w1.grad and w2.grad."></svg>
+      </figure>
+      <p class="lecture" id="reading" aria-live="polite"></p>
+      <p class="note">Simulated trip: 2 km, true duration 30 min, w1 = 3, w2 = 4. Run the five lines, then run them again without emptying .grad. The weights never move here: backward() only writes slopes.</p>
+    </div>
+  </section>
+
+  <section id="mots">
+    <h2><span class="numero">3</span>What I did, in my words</h2>
+    <p>I learned to use <code>backward()</code>, which, starting from the loss, gives the derivative of the loss with respect to each value that comes before it. Along that chain of values, the local derivatives are multiplied to get the effect of each weight, in sequence. We also tested what happens when <code>.grad</code> is not emptied. I noticed that the data, x, does not move: unlike all the other values, it does not ask for a gradient, and like the weights, it has no <code>grad_fn</code>, yet it is still a tensor. We also ran training steps and watched the prediction swing when the gradient was never emptied. Finally, we saw the effect of adding two records: two trips, so two values of x, and the slopes do add up, whether the two losses are summed first or <code>backward()</code> runs on each in sequence.</p>
+    <figure>
+      <img src="grad_trap_sombre.png" width="857" height="573" alt="The predicted duration of the 2-km simulated trip over 30 training steps, starting at 24 min, with the true duration of 30 min as a dashed line. In grey, with .grad emptied each step, the prediction rises and settles on 30 min by about step 17. In salmon, with .grad never emptied, it overshoots to about 36 min, falls back to about 24, and keeps swinging between the two without settling.">
+      <figcaption>Thirty training steps on one simulated trip, w1 trained, w2 held at 4. Emptied each step, the prediction settles on 30 min; never emptied, each step uses the sum of every past slope and the prediction swings between 24 and 36 min.</figcaption>
+    </figure>
+    <p>The notebook: <a href="https://github.com/akrambouznad789-cyber/applied-ai-intensive-class/blob/main/docs/jours/jour-012/jour-012.ipynb">jour-012.ipynb</a>.</p>
+  </section>
+
+  <section id="sources" class="sources">
+    <h2>Sources</h2>
+    <ul class="cartes-sources">
+      <li class="carte-source">
+        <p class="type-source"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10M3 6.5h10M3 9.5h10M3 12.5h6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>Reading · PyTorch tutorials</p>
+        <h3>Tensors</h3>
+        <p class="passage">Initializing a Tensor → Bridge with NumPy</p>
+        <a class="bouton-source" href="https://docs.pytorch.org/tutorials/beginner/basics/tensorqs_tutorial.html#initializing-a-tensor">Read from “Initializing a Tensor” ↗</a>
+      </li>
+      <li class="carte-source">
+        <p class="type-source"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10M3 6.5h10M3 9.5h10M3 12.5h6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>Reading · PyTorch tutorials</p>
+        <h3>Automatic Differentiation with torch.autograd</h3>
+        <p class="passage">Tensors, Functions and Computational graph → Disabling Gradient Tracking</p>
+        <a class="bouton-source" href="https://docs.pytorch.org/tutorials/beginner/basics/autogradqs_tutorial.html#tensors-functions-and-computational-graph">Read from “Tensors, Functions…” ↗</a>
+      </li>
+      <li class="carte-source">
+        <p class="type-source"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>Video · Andrej Karpathy · optional</p>
+        <h3>The spelled-out intro to neural networks and backpropagation: building micrograd</h3>
+        <p class="passage">1:39:31 → 1:43:55</p>
+        <a class="bouton-source" href="https://www.youtube.com/watch?v=VMj-3S1tku0&amp;t=5971s">Watch from 1:39:31 ↗</a>
+      </li>
+    </ul>
+    <p class="attribution">Notions, demo and notebook: the AI assistant. Notebook run and words: Akram. English translation of his words: the AI assistant.</p>
+  </section>
+  <footer class="pied">
+    <div class="pied-colonnes">
+      <div><p class="pied-titre">Classes</p><ul><li><a href="https://akrambouznad789-cyber.github.io/applied-ai-intensive-class/">Applied AI</a></li><li><a href="https://akrambouznad789-cyber.github.io/ai-inference-intensive-class/">AI Inference</a></li></ul></div>
+      <div><p class="pied-titre">Path</p><ul><li><a href="https://akrambouznad789-cyber.github.io/">Showcase</a></li><li><a href="https://akrambouznad789-cyber.github.io/roadmap-ia/">Roadmap</a></li></ul></div>
+      <div><p class="pied-titre">Code</p><ul><li><a href="https://github.com/akrambouznad789-cyber">GitHub</a></li></ul></div>
+      <div><p class="pied-titre">Contact</p><ul><li><a href="https://www.linkedin.com/in/akram-bouznad-68aa7b292/">LinkedIn</a></li></ul></div>
+    </div>
+    <svg class="pied-nom" viewBox="0 0 1000 128" role="img" aria-label="Akram Bouznad"><text x="0" y="106" font-size="150" textLength="1000" lengthAdjust="spacingAndGlyphs">akram bouznad</text></svg>
+    <p class="pied-bas"><span>Local models and running things on premise.</span><span>Polytechnique Montréal · CIRANO</span></p>
+  </footer>
+</main>
+
+<script>
+  const SVG = "http://www.w3.org/2000/svg";
+  const SLOPE_W1_PER_PASS = -96;
+  const SLOPE_W2_PER_PASS = -72;
+
+  const formatNumber = (value) => String(value).replace("-", "−");
+  const inParentheses = (value) => (value < 0 ? `(${formatNumber(value)})` : formatNumber(value));
+
+  function svgElement(name, attributes, parent) {
+    const node = document.createElementNS(SVG, name);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    parent.append(node);
+    return node;
+  }
+  function svgText(parent, content, xPosition, yPosition, anchor, cssClass = "svg-texte") {
+    const node = svgElement("text", { x: xPosition, y: yPosition, "text-anchor": anchor, class: cssClass }, parent);
+    node.textContent = content;
+  }
+  function arrowLeft(parent, fromX, toX, height) {
+    svgElement("line", { class: "fleche", x1: fromX, y1: height, x2: toX + 7, y2: height }, parent);
+    svgElement("path", { class: "pointe", d: `M ${toX} ${height} L ${toX + 7} ${height - 4} L ${toX + 7} ${height + 4} Z` }, parent);
+  }
+  function arrowUp(parent, xPosition, fromY, toY) {
+    svgElement("line", { class: "fleche", x1: xPosition, y1: fromY, x2: xPosition, y2: toY + 7 }, parent);
+    svgElement("path", { class: "pointe", d: `M ${xPosition} ${toY} L ${xPosition - 4} ${toY + 7} L ${xPosition + 4} ${toY + 7} Z` }, parent);
+  }
+
+  // The four lines of the forward pass, then backward(). Each forward line makes one node.
+  const forwardLines = [
+    { code: "h = w1 * x", node: "h", value: "6", gradFunction: "MulBackward0", left: 152 },
+    { code: "y = w2 * h", node: "y", value: "24", gradFunction: "MulBackward0", left: 296 },
+    { code: "error = y - 30", node: "error", value: "−6", gradFunction: "SubBackward0", left: 440 },
+    { code: "loss = error ** 2", node: "loss", value: "36", gradFunction: "PowBackward0", left: 584 },
+  ];
+  const BACKWARD_LINE = forwardLines.length;
+
+  const diagram = document.getElementById("record");
+  const reading = document.getElementById("reading");
+  const noGradButton = document.getElementById("no-grad");
+  const state = { nextLine: 0, insideNoGrad: false, gradW1: null, gradW2: null, lastRunLine: null, backwardsSinceEmptied: 0 };
+
+  function gradText(value) { return value === null ? ".grad = None" : `.grad = ${formatNumber(value)}`; }
+
+  function draw() {
+    diagram.replaceChildren();
+    const recorded = !state.insideNoGrad;
+    const linesDone = state.lastRunLine === BACKWARD_LINE ? forwardLines.length : state.nextLine;
+
+    // The record: data and weights first, then each node already computed in this pass.
+    svgElement("rect", { class: "boite", x: 152, y: 8, width: 112, height: 44 }, diagram);
+    svgText(diagram, "x = 2 km", 208, 26, "middle", "svg-texte-fort");
+    svgText(diagram, "data: not recorded", 208, 44, "middle");
+    svgElement("rect", { class: state.gradW2 === null ? "boite" : "boite-accent", x: 296, y: 8, width: 112, height: 44 }, diagram);
+    svgText(diagram, "w2 = 4", 352, 26, "middle", "svg-texte-fort");
+    svgText(diagram, gradText(state.gradW2), 352, 44, "middle", state.gradW2 === null ? "svg-texte" : "svg-texte-fort");
+    svgElement("rect", { class: state.gradW1 === null ? "boite" : "boite-accent", x: 8, y: 80, width: 112, height: 50 }, diagram);
+    svgText(diagram, "w1 = 3", 64, 100, "middle", "svg-texte-fort");
+    svgText(diagram, gradText(state.gradW1), 64, 119, "middle", state.gradW1 === null ? "svg-texte" : "svg-texte-fort");
+
+    forwardLines.slice(0, linesDone).forEach((line) => {
+      svgElement("rect", { class: "boite", x: line.left, y: 80, width: 112, height: 50 }, diagram);
+      svgText(diagram, `${line.node} = ${line.value}`, line.left + 56, 100, "middle", "svg-texte-fort");
+      svgText(diagram, recorded ? line.gradFunction : "grad_fn = None", line.left + 56, 119, "middle");
+      if (!recorded) return;
+      arrowLeft(diagram, line.left, line.left - 32, 105);
+      if (line.node === "y") arrowUp(diagram, 352, 80, 52);
+    });
+    if (state.lastRunLine === BACKWARD_LINE && recorded) {
+      svgText(diagram, "walked back: saved values freed", 696, 148, "end");
+    }
+
+    // The code, with the line just run framed.
+    const codeLines = [
+      { text: "w1 = torch.tensor(3.0, requires_grad=True)", step: null },
+      { text: "w2 = torch.tensor(4.0, requires_grad=True)", step: null },
+      { text: "x = torch.tensor(2.0)", step: null },
+    ];
+    if (state.insideNoGrad) codeLines.push({ text: "with torch.no_grad():", step: null });
+    forwardLines.forEach((line, index) => codeLines.push({ text: line.code, step: index, indented: state.insideNoGrad }));
+    codeLines.push({ text: "loss.backward()", step: BACKWARD_LINE });
+    codeLines.forEach((line, index) => {
+      const baseline = 186 + index * 19;
+      if (line.step !== null && line.step === state.lastRunLine) {
+        svgElement("rect", { class: "boite-accent", x: 20, y: baseline - 14, width: 360, height: 19 }, diagram);
+      }
+      const alreadyRun = line.step === null || line.step < linesDone || (line.step === BACKWARD_LINE && state.lastRunLine === BACKWARD_LINE);
+      svgText(diagram, line.text, line.indented ? 58 : 30, baseline, "start", alreadyRun ? "svg-texte-fort" : "svg-texte");
+    });
+    svgText(diagram, `backward() calls since emptied: ${state.backwardsSinceEmptied}`, 430, 186, "start");
+    svgText(diagram, state.lastRunLine === BACKWARD_LINE || state.nextLine === 0 ? "next click: a new forward pass" : `next line: ${state.nextLine === BACKWARD_LINE ? "loss.backward()" : forwardLines[state.nextLine].code}`, 430, 205, "start");
+  }
+
+  function runNextLine() {
+    if (state.lastRunLine === BACKWARD_LINE) state.lastRunLine = null;
+    const line = state.nextLine;
+    if (line < BACKWARD_LINE) {
+      const forwardLine = forwardLines[line];
+      reading.innerHTML = state.insideNoGrad
+        ? `<strong>${forwardLine.code}</strong> → ${forwardLine.value}, grad_fn = None: inside no_grad, nothing is recorded.`
+        : `<strong>${forwardLine.code}</strong> → ${forwardLine.value}, grad_fn = ${forwardLine.gradFunction}: the result remembers how it was made, and from what.`;
+      state.lastRunLine = line;
+      state.nextLine = line + 1;
+    } else if (state.insideNoGrad) {
+      reading.innerHTML = "<strong>RuntimeError</strong>: element 0 of tensors does not require grad and does not have a grad_fn. Nothing was recorded, so there is nothing to walk back.";
+      state.lastRunLine = BACKWARD_LINE;
+      state.nextLine = 0;
+    } else {
+      const previousW1 = state.gradW1;
+      const previousW2 = state.gradW2;
+      state.gradW1 = (previousW1 ?? 0) + SLOPE_W1_PER_PASS;
+      state.gradW2 = (previousW2 ?? 0) + SLOPE_W2_PER_PASS;
+      state.backwardsSinceEmptied += 1;
+      reading.innerHTML = previousW1 === null
+        ? `<strong>loss.backward()</strong>: w1.grad = ${formatNumber(state.gradW1)}, w2.grad = ${formatNumber(state.gradW2)}, the slopes of Day 11. w1 is still 3, w2 still 4.`
+        : `<strong>loss.backward()</strong>: w1.grad = ${formatNumber(previousW1)} + ${inParentheses(SLOPE_W1_PER_PASS)} = <strong>${formatNumber(state.gradW1)}</strong>, w2.grad = ${formatNumber(previousW2)} + ${inParentheses(SLOPE_W2_PER_PASS)} = <strong>${formatNumber(state.gradW2)}</strong>: added, not replaced.`;
+      state.lastRunLine = BACKWARD_LINE;
+      state.nextLine = 0;
+    }
+    draw();
+  }
+
+  function emptyGrad() {
+    state.gradW1 = null;
+    state.gradW2 = null;
+    state.backwardsSinceEmptied = 0;
+    reading.innerHTML = "<strong>w1.grad = None ; w2.grad = None</strong>: the next backward() starts from empty. Day 13's optimizer.zero_grad() does this before each batch.";
+    draw();
+  }
+
+  function toggleNoGrad() {
+    state.insideNoGrad = !state.insideNoGrad;
+    noGradButton.setAttribute("aria-pressed", String(state.insideNoGrad));
+    state.nextLine = 0;
+    state.lastRunLine = null;
+    reading.innerHTML = state.insideNoGrad
+      ? "The forward pass now runs inside <strong>torch.no_grad()</strong>: same values, no record. Run the lines and try backward()."
+      : "Recording again: each line will add a node with its grad_fn.";
+    draw();
+  }
+
+  document.getElementById("run-line").addEventListener("click", runNextLine);
+  document.getElementById("empty-grad").addEventListener("click", emptyGrad);
+  noGradButton.addEventListener("click", toggleNoGrad);
+  reading.innerHTML = "Nothing run yet: w1 and w2 ask for their slope, x is data. Click to run the first line.";
+  draw();
+</script>
+</body>
+</html>
